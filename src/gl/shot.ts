@@ -75,7 +75,11 @@ export interface Moment {
   readonly pointer: Vector2;
   /** Intro and section changes shift focus: 0 is sharp. */
   readonly defocus: number;
-  readonly pan: Vector2;
+  /** Extra powers of ten for the intro, which starts close and pulls back. */
+  readonly dolly: number;
+  readonly spin: number;
+  readonly exposure: number;
+  readonly flash: number;
   /** How far the visitor turned the kit, radians. */
   readonly turn: Vector2;
   /** How far the page has moved on past the kit, 0 to 1. */
@@ -89,7 +93,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
   const i = Math.min(LAST - 1, Math.floor(u));
   const f = u - i;
   const returning = u > LAST - 1;
-  const z = scaleAt(u);
+  const z = scaleAt(u) + m.dolly;
   const all = layouts(view);
   const from = all[i] ?? round(0, 0, 1);
   const to = all[i + 1] ?? from;
@@ -160,8 +164,8 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
       x: k('x'),
       y: k('y'),
       r: k('r'),
-      sx: k('sx') + m.pan.x,
-      sy: k('sy') + m.pan.y,
+      sx: k('sx'),
+      sy: k('sy'),
       sr: k('sr'),
       open,
     };
@@ -183,5 +187,8 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     lamp: new Vector2(m.pointer.x * 0.62, -m.pointer.y * 0.5),
     bench,
     barrel,
+    spin: m.spin,
+    exposure: m.exposure,
+    flash: m.flash,
   };
 }

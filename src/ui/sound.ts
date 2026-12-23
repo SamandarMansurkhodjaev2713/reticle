@@ -1,6 +1,6 @@
 import { RoomSound } from '../audio/room';
 import { inputs } from '../state/inputs';
-import { $$ } from './dom';
+import { $$, onLanguage } from './dom';
 
 export const sound = new RoomSound();
 
@@ -19,6 +19,7 @@ export function soundButtons(): void {
       void sound.toggle().then(show, () => show(false));
     });
   }
+  onLanguage(() => show(sound.on));
   inputs.listen((now) => sound.set(now));
 }
 

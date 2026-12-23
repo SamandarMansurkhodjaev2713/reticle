@@ -12,8 +12,9 @@ import {
   Vector3,
 } from 'three';
 import { DIE, RAIL } from '../glsl';
-import { makeShared, physical, PLAIN_VERTEX, surface } from '../material';
+import { makeShared, physical, PLAIN_VERTEX, surface, tapered } from '../material';
 import { smooth } from '../../motion/curves';
+import { engraving } from '../engraving';
 import type { Level, Shared } from '../types';
 import type { LightField } from '../light';
 
@@ -77,7 +78,7 @@ void main(){
       float m=clamp(j+k,0.0,many-1.0), up=mod(m,2.0)<0.5?1.0:-1.0;
       best=min(best,abs(p.y-((m-mid)+up*0.5*(1.0-t))*wide));
     }
-    float slope=wide*3.0*t*(1.0-t)*9.0*sqrt(run)/(TREE.y-TREE.x), w=0.014*min(sqrt(1.0+slope*slope),7.0);
+    float slope=wide*3.0*t*(1.0-t)*9.0*sqrt(run)/(TREE.y-TREE.x), w=0.014*min(sqrt(1.0+slope*slope),14.0);
     c=mix(c,mirror*vec3(0.60,0.56,0.46),smoothstep(w+px,w,best)*0.6);
     // every branch holds more than one channel's worth, so on this exposure the whole tree is at full scale
     lit=smoothstep(w+px,w*0.4,best)*min(1.0,0.012/px+0.35);
@@ -126,16 +127,16 @@ export function chip(light: LightField, room: Texture): Level {
   const all = Array.from({ length: 64 }, (_, i) => i);
 
   // the laser: one III-V chiplet with a gold stripe, and a bond pad on either side of it
-  rows(parts, new BoxGeometry(1.3 * mm, 1.7 * mm, 0.22 * mm), compound, [[-11.9, 0, 0.11]]);
-  rows(parts, new BoxGeometry(1.24 * mm, 0.22 * mm, 0.02 * mm), gold, [[-11.9, 0, 0.23]]);
-  rows(parts, new BoxGeometry(0.8 * mm, 0.42 * mm, 0.02 * mm), gold, [
+  rows(parts, tapered(1.3 * mm, 1.7 * mm, 0.22 * mm, 0.02 * mm), compound, [[-11.9, 0, 0.11]]);
+  rows(parts, tapered(1.24 * mm, 0.22 * mm, 0.02 * mm, 0.01 * mm), gold, [[-11.9, 0, 0.23]]);
+  rows(parts, tapered(0.8 * mm, 0.42 * mm, 0.02 * mm, 0.01 * mm), gold, [
     [-11.9, 0.52, 0.23],
     [-11.9, -0.52, 0.23],
   ]);
   // modulators: a pair of electrodes along every channel
   rows(
     parts,
-    new BoxGeometry(0.82 * mm, 0.05 * mm, 0.03 * mm),
+    tapered(0.82 * mm, 0.05 * mm, 0.03 * mm, 0.015 * mm),
     gold,
     all.flatMap((i) => [
       [-7.25, rail(i) + 0.06, 0.015] as const,
@@ -145,13 +146,13 @@ export function chip(light: LightField, room: Texture): Level {
   // detectors: germanium on a gold frame
   rows(
     parts,
-    new BoxGeometry(1.1 * mm, 0.19 * mm, 0.03 * mm),
+    tapered(1.1 * mm, 0.19 * mm, 0.03 * mm, 0.015 * mm),
     gold,
     all.map((i) => [10.4, rail(i), 0.015]),
   );
   rows(
     parts,
-    new BoxGeometry(0.62 * mm, 0.12 * mm, 0.05 * mm),
+    tapered(0.62 * mm, 0.12 * mm, 0.05 * mm, 0.02 * mm),
     dark,
     all.map((i) => [10.28, rail(i), 0.03]),
   );
@@ -162,7 +163,7 @@ export function chip(light: LightField, room: Texture): Level {
     pads.push([12.1, y, 0.008]);
     if (Math.abs(y) > 1.3) pads.push([-12.1, y, 0.008]);
   }
-  rows(parts, new BoxGeometry(0.34 * mm, 0.34 * mm, 0.016 * mm), gold, pads);
+  rows(parts, tapered(0.34 * mm, 0.34 * mm, 0.016 * mm, 0.008 * mm), gold, pads);
   const ball = new SphereGeometry(0.13 * mm, 18, 10);
   rows(
     parts,
@@ -172,13 +173,31 @@ export function chip(light: LightField, room: Texture): Level {
   );
   // four driver dies face down over the converters, with a bead of underfill
   const bead = physical(shared, { color: 0x2a2113, metalness: 0, roughness: 0.35 });
+  // The back of a driver is ground silicon, with its type written by a laser.
+  const ground = surface({
+    shared,
+    vertex: PLAIN_VERTEX,
+    fragment: /* glsl */ `
+void main(){
+  vec3 V=normalize(cameraPosition-vP), N=normalize(vN);
+  // the grinding wheel leaves long arcs
+  float arcs=noise(vec2(length(vP.xy-vec2(1.6,-1.1))*240.0,1.0));
+  vec3 seen=room(reflect(-V,N),0.30+0.12*arcs);
+  gl_FragColor=vec4(mix(cold(seen),seen,0.22)*(0.20+0.05*arcs)*(N.z>0.5?1.0:0.55)+0.006,coc(vDepth));
+}`,
+  });
+  const marked = physical(shared, { color: 0x8f9095, metalness: 0.4, roughness: 0.7 });
+  marked.alphaMap = engraving(['RT-DRV16', '2541 A3'], 256, 128);
+  marked.alphaTest = 0.4;
   for (const x of [-2.75, 2.75]) {
     for (const y of [-5.75, 5.75]) {
-      const driver = new Mesh(new BoxGeometry(4.5 * mm, 4.3 * mm, 0.36 * mm), dark);
+      const driver = new Mesh(tapered(4.5 * mm, 4.3 * mm, 0.36 * mm, 0.05 * mm), ground);
       driver.position.set(x * mm, y * mm, 0.27 * mm);
-      const fill = new Mesh(new BoxGeometry(4.8 * mm, 4.6 * mm, 0.09 * mm), bead);
+      const fill = new Mesh(tapered(4.86 * mm, 4.66 * mm, 0.12 * mm, 0.13 * mm), bead);
       fill.position.set(x * mm, y * mm, 0.045 * mm);
-      parts.add(driver, fill);
+      const label = new Mesh(new PlaneGeometry(2.4 * mm, 1.2 * mm), marked);
+      label.position.set((x - 0.75) * mm, (y + 1.1) * mm, 0.453 * mm);
+      parts.add(driver, fill, label);
     }
   }
 

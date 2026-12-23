@@ -1,6 +1,6 @@
 import { inputs } from '../state/inputs';
-import { cancelFirst, multiply, propagate } from '../state/optics';
-import { $$, decimal } from './dom';
+import { cancelFirst, type Inputs, multiply, propagate } from '../state/optics';
+import { $$, decimal, onLanguage } from './dom';
 
 /** The two inputs and the two independent answers. Works on the scale and in the document alike. */
 export function product(): void {
@@ -10,7 +10,7 @@ export function product(): void {
   const light = $$<HTMLOutputElement>('[data-light]');
   const sum = $$<HTMLOutputElement>('[data-sum]');
 
-  inputs.listen((now) => {
+  const show = (now: Inputs): void => {
     const pick = (key: string | undefined): number => now[key === 'b' ? 1 : 0];
     for (const s of sliders) {
       const v = pick(s.dataset['input']);
@@ -22,7 +22,9 @@ export function product(): void {
     const multiplied = multiply(now);
     light.forEach((o, i) => (o.value = decimal(travelled[i] ?? 0)));
     sum.forEach((o, i) => (o.value = decimal(multiplied[i] ?? 0)));
-  });
+  };
+  inputs.listen(show);
+  onLanguage(() => show(inputs.get()));
   for (const s of sliders) {
     s.addEventListener('input', () => {
       const [a, b] = inputs.get();

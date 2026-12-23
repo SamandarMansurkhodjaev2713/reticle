@@ -15,20 +15,34 @@ import {
 } from '../state/journey';
 import { INDEX, layouts, type View, viewNow } from '../state/layouts';
 import { visit } from '../state/store';
-import { $, $$, calm, russian } from './dom';
+import { $, $$, calm, onLanguage, russian } from './dom';
 import { PROGRESS } from './form';
 import { menu } from './menu';
 import { sound } from './sound';
 
 const UNITS = [
-  [1, russian ? 'м' : 'm'],
-  [1e-3, russian ? 'мм' : 'mm'],
-  [1e-6, russian ? 'мкм' : 'µm'],
-  [1e-9, russian ? 'нм' : 'nm'],
+  [1, 'm', 'м'],
+  [1e-3, 'mm', 'мм'],
+  [1e-6, 'µm', 'мкм'],
+  [1e-9, 'nm', 'нм'],
 ] as const;
-/** Frames slower than this, for this many in a row, mean the picture is too expensive. */
-const SLOW = 24;
-const PATIENCE = 30;
+/** Milliseconds between frames that mean the picture costs too much, and how long to watch before acting. */
+const SLOW = 19.5;
+const WATCH = 2000;
+/** Pictures added up in one frame: moving, resting while light still travels, and fully at rest. */
+const [MOVING, ALIVE, STILL] = [1, 2, 4];
+/** The intro starts this many powers of ten closer, over one die. */
+const CLOSE = -0.6;
+
+/** Sizes the overlay needs. Read together when something changed, never inside a frame. */
+interface Sizes {
+  readonly tags: readonly { w: number; h: number }[];
+  readonly head: number;
+  /** Bottom of the table, middles of its columns, top of what stands under the block. */
+  readonly table: number;
+  readonly columns: readonly number[];
+  readonly floor: number;
+}
 
 interface Eye {
   readonly x: number;
@@ -39,7 +53,13 @@ interface Eye {
 /** The dive: reads the scroll, moves the eyepiece, focuses the words. One frame loop, asleep when nothing moves. */
 export class Home {
   private readonly root = document.documentElement;
-  private readonly eyeBox = $('.eye');
+  private readonly poster = $('.poster');
+  private readonly ring = $('.eye .ring');
+  private readonly numbers = $<SVGElement>('.eye .turn');
+  private readonly index = $<SVGElement>('.eye .index');
+  private readonly cross = $('.cross');
+  private readonly bar = $('.bar');
+  private readonly barLine = $('.bar i');
   private readonly hand = $('.hand');
   private readonly words = $$('.words');
   private readonly tags = $$('.tags span');
@@ -58,7 +78,16 @@ export class Home {
   private frame = 0;
   private before = 0;
   private drawn = 0;
-  private slow = 0;
+  private pace = 16;
+  private pacedAt = 0;
+  private effort = 1;
+  private effortGoal = 1;
+  /** Full effort failed here once; do not climb back above it. */
+  private ceiling = 1;
+  private rested = false;
+  private sizes: Sizes | null = null;
+  private ringSize = 0;
+  private readonly written = new Map<Element, Map<string, string>>();
   private clock = 0;
   private awakeUntil = 0;
   private benchAsked = false;
@@ -70,7 +99,16 @@ export class Home {
   /** Fibres alight, 0 to 8: two for every line of the form that is in order. */
   private lit = 0;
   private litGoal = 0;
-  private readonly intro = { defocus: 0, x: 0, y: 0, cross: 0, cx: 0, cy: 0 };
+  private readonly intro = {
+    defocus: 0,
+    dolly: 0,
+    exposure: 1,
+    flash: 0,
+    lamp: 0,
+    cross: 0,
+    cx: 0,
+    cy: 0,
+  };
   private opening: gsap.core.Timeline | null = null;
   private travel: gsap.core.Tween | null = null;
 
@@ -107,9 +145,10 @@ export class Home {
       this.plain();
       return;
     }
+    let scene: Scene;
     try {
       const { Scene } = await import('../gl/scene');
-      this.scene = new Scene(context, this.view, inputs.get());
+      scene = new Scene(context, this.view, inputs.get());
     } catch {
       this.plain();
       return;
@@ -118,15 +157,35 @@ export class Home {
       this.scene?.setInputs(now, this.u < 2.1 || this.u > 4.4);
       this.wake(300);
     });
+    let lost = false;
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
+      lost = true;
       this.plain();
     });
-    this.wake(1500);
+    // nothing is drawn until the first scale is ready, so the page itself never waits for a shader
+    await scene.prepare(Math.min(4, Math.round(this.u)));
+    if (this.first()) await scene.prepare(1);
+    if (lost) return;
+    scene.resize(this.view);
+    scene.setInputs(inputs.get(), true);
+    this.scene = scene;
     this.introduce();
     this.root.classList.add('ready');
-    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 600));
-    idle(() => this.askBench(), { timeout: 4000 });
+    this.wake(400);
+    // The scales below are made ready one at a time, in the pauses, so no frame ever waits for them.
+    const idle = (): Promise<void> =>
+      new Promise((resolve) => {
+        const next = (): void => void (this.opening ? window.setTimeout(next, 200) : resolve());
+        if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 1500 });
+        else window.setTimeout(next, 120);
+      });
+    for (const i of [1, 2, 3, 4]) {
+      await idle();
+      await scene.prepare(i);
+    }
+    await idle();
+    this.askBench();
   }
 
   /** No WebGL after all, or the driver gave up: the same story as photographs and plain sections. */
@@ -146,7 +205,7 @@ export class Home {
   private askBench(): void {
     if (this.benchAsked || !this.scene) return;
     this.benchAsked = true;
-    const base = this.root.lang === 'ru' ? '../' : './';
+    const base = russian() ? '../' : './';
     this.scene.loadBench(base).then(
       () => this.wake(400),
       () => {
@@ -155,26 +214,66 @@ export class Home {
     );
   }
 
+  private first(): boolean {
+    return this.u < 0.02 && !calm.matches && !visit.get('seen');
+  }
+
+  /**
+   * The opening is one search for focus. The shutter closes, the lamp warms up over a single die,
+   * the head pulls back to the whole wafer while the knob runs past sharp and returns. Where it is
+   * sharp the exposure fires, and the picture it leaves is the first frame of the page.
+   */
   private introduce(): void {
-    if (this.u > 0.02 || calm.matches || visit.get('seen')) return;
+    if (this.u > 0.02 || calm.matches) return;
+    const s = this.intro;
+    const opening = gsap.timeline({
+      onUpdate: () => this.wake(80),
+      onComplete: () => (this.opening = null),
+    });
+    this.opening = opening;
+    if (!this.first()) {
+      opening.fromTo(s, { defocus: 0.8 }, { defocus: 0, duration: 0.42, ease: 'power2.out' });
+      return;
+    }
     visit.set('seen', '1');
     const r = this.eye.r;
-    const s = this.intro;
-    this.opening = gsap
-      .timeline({ onUpdate: () => this.wake(80), onComplete: () => (this.opening = null) })
-      .set(s, { defocus: 1.5, x: -r * 0.34, y: r * 0.26, cross: 1, cx: r * 0.42, cy: -r * 0.3 })
-      .to(s, { cx: -r * 0.12, cy: r * 0.08, duration: 0.7, ease: 'power2.inOut' })
-      .to(s, { x: r * 0.05, y: -r * 0.04, duration: 0.8, ease: 'power2.inOut' }, 0.15)
-      .to(s, { cx: 0, cy: 0, x: 0, y: 0, duration: 0.5, ease: 'power2.out' }, 0.95)
-      // past the focus, then back to it, as a hand on the knob would
-      .to(s, { defocus: -0.7, duration: 0.95, ease: 'power1.inOut' }, 0.2)
-      .to(s, { defocus: 0.22, duration: 0.4, ease: 'sine.inOut' })
-      .to(s, { defocus: 0, duration: 0.35, ease: 'sine.out' })
-      .to(s, { cross: 0, duration: 0.3 }, '-=0.2');
+    opening
+      .set(s, { defocus: 1.7, dolly: CLOSE, exposure: 0, lamp: -1.5, cross: 1 })
+      .set(s, { cx: r * 0.4, cy: -r * 0.28 })
+      .to(s, { exposure: 1, duration: 0.5, ease: 'power2.in' }, 0)
+      .to(s, { lamp: 0, duration: 1.9, ease: 'power2.inOut' }, 0)
+      .to(s, { dolly: 0, duration: 1.45, ease: 'power3.inOut' }, 0.12)
+      .to(s, { cx: -r * 0.1, cy: r * 0.07, duration: 0.75, ease: 'power2.inOut' }, 0.25)
+      .to(s, { cx: 0, cy: 0, duration: 0.45, ease: 'power2.out' }, 1.05)
+      .to(s, { defocus: -0.75, duration: 0.85, ease: 'power1.inOut' }, 0.2)
+      .to(s, { defocus: 0.26, duration: 0.36, ease: 'sine.inOut' }, 1.05)
+      .to(s, { defocus: 0, duration: 0.24, ease: 'sine.out' }, 1.41)
+      .set(s, { flash: 1, cross: 0 }, 1.66)
+      .call(() => this.expose(), [], 1.66)
+      .to(s, { flash: 0, duration: 0.5, ease: 'expo.out' }, 1.68);
+  }
+
+  /** The flash lights the room too: one white frame that decays, and a shutter if sound is on. */
+  private expose(): void {
+    sound.click(0.3);
+    const light = document.createElement('div');
+    light.className = 'flash';
+    document.body.append(light);
+    light
+      .animate([{ opacity: 0.6 }, { opacity: 0 }], {
+        duration: 420,
+        easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)',
+      })
+      .finished.then(
+        () => light.remove(),
+        () => light.remove(),
+      );
   }
 
   private settle(): void {
-    this.opening?.progress(1);
+    // events stay silent: a visitor in a hurry gets the last frame, not the flash
+    this.opening?.progress(1, true);
+    this.opening = null;
     this.travel?.kill();
     this.travel = null;
   }
@@ -194,6 +293,32 @@ export class Home {
       this.root.style.setProperty('--col-2', `${second.x + second.r * 1.135 + 40}px`);
       this.root.style.setProperty('--under-1', `${first.y + first.r * 1.135 + 18}px`);
     }
+    this.sizes = null;
+  }
+
+  private read(): Sizes {
+    if (this.sizes) return this.sizes;
+    const mesh = this.words[2];
+    const table = mesh && $('.outs', mesh);
+    const note = mesh && $('.note', mesh);
+    this.sizes = {
+      tags: this.tags.map((t) => ({ w: t.offsetWidth, h: t.offsetHeight })),
+      head: (mesh && $('.head', mesh)?.offsetHeight) ?? 0,
+      table: table ? table.offsetTop + table.offsetHeight : 0,
+      columns: table ? $$('li', table).map((c) => c.offsetLeft + c.offsetWidth / 2) : [],
+      floor: note?.offsetHeight ? note.offsetTop : ((mesh && $('.play', mesh)?.offsetTop) ?? 0),
+    };
+    return this.sizes;
+  }
+
+  /** Writes a style only when it changed, so a still page costs the browser nothing. */
+  private put(element: HTMLElement | SVGElement | null | undefined, name: string, value: string) {
+    if (!element) return;
+    let known = this.written.get(element);
+    if (!known) this.written.set(element, (known = new Map()));
+    if (known.get(name) === value) return;
+    known.set(name, value);
+    element.style.setProperty(name, value);
   }
 
   private where(): number {
@@ -250,50 +375,62 @@ export class Home {
   wake(ms = 0): void {
     if (this.flat) return;
     this.awakeUntil = Math.max(this.awakeUntil, performance.now() + ms);
+    this.rested = false;
     if (!this.frame) this.frame = requestAnimationFrame(this.tick);
   }
 
   private readonly tick = (now: number): void => {
     this.frame = 0;
     if (document.hidden) return;
-    const gap = Math.min(100, now - this.before);
+    const gap = now - this.before;
     this.before = now;
     const target = this.where();
     const goal = calm.matches ? Math.round(target) : target;
+    const { turn, pointer, aim } = this;
+    const sway = calm.matches || !this.view.phone ? 0 : 0.12;
     const moving =
-      Math.abs(goal - this.u) > 0.0004 || now < this.awakeUntil || this.opening !== null;
-    // At rest the light still travels, but thirty frames a second are enough to see it.
-    const alive = !calm.matches && this.u < 3.4;
-    if (!moving && now - this.drawn < 30) {
-      this.frame = requestAnimationFrame(this.tick);
+      Math.abs(goal - this.u) > 0.0004 ||
+      now < this.awakeUntil ||
+      this.opening !== null ||
+      turn.vx !== 0 ||
+      Math.abs(this.lit - this.litGoal) > 0.004 ||
+      Math.hypot(pointer.x - aim.x, pointer.y - aim.y) > 0.004 + sway;
+    // At rest light still travels along the strips, and thirty frames a second are enough to see it.
+    const alive = !calm.matches && this.u > 0.4 && this.u < 3.4;
+    if (!moving && (alive ? now - this.drawn < 30 : this.rested)) {
+      if (alive) this.frame = requestAnimationFrame(this.tick);
       return;
     }
-    const dt = Math.min(0.1, (now - this.drawn) / 1000);
+    const dt = Math.min(0.05, (now - this.drawn) / 1000);
     this.drawn = now;
     if (!calm.matches) this.clock += dt;
     if (calm.matches && goal !== this.u) this.dissolve(goal);
     else this.u = calm.matches ? goal : approach(this.u, goal, dt, 0.09);
     if (Math.abs(goal - this.u) < 0.0004) this.u = goal;
 
-    const sway = calm.matches || this.view.phone === false ? 0 : 0.12;
-    this.pointer.x = approach(
-      this.pointer.x,
-      this.aim.x + Math.sin(this.clock * 0.5) * sway,
-      dt,
-      0.16,
-    );
-    this.pointer.y = approach(this.pointer.y, this.aim.y, dt, 0.16);
-    this.turn.x += this.turn.vx * dt;
-    this.turn.vx = Math.abs(this.turn.vx) < 0.01 ? 0 : this.turn.vx * Math.exp(-dt / 0.35);
-
+    pointer.x = approach(pointer.x, aim.x + Math.sin(this.clock * 0.5) * sway, dt, 0.16);
+    pointer.y = approach(pointer.y, aim.y, dt, 0.16);
+    turn.x += turn.vx * dt;
+    turn.vx = Math.abs(turn.vx) < 0.01 ? 0 : turn.vx * Math.exp(-dt / 0.35);
     this.lit = approach(this.lit, this.litGoal, dt, 0.25);
 
-    this.place();
-    this.budget(gap, moving);
-    const turning =
-      this.turn.vx !== 0 ||
-      Math.hypot(this.pointer.x - this.aim.x, this.pointer.y - this.aim.y) > 0.004 + sway;
-    if (moving || alive || turning) this.frame = requestAnimationFrame(this.tick);
+    this.effort = approach(this.effort, this.effortGoal, dt, 0.4);
+    if (this.scene) this.scene.effort = this.effort;
+    this.place(
+      moving
+        ? MOVING
+        : alive
+          ? this.effort < 0.95
+            ? MOVING
+            : this.view.phone
+              ? ALIVE
+              : STILL
+          : STILL,
+      !moving,
+    );
+    this.budget(gap, now, moving);
+    this.rested = !moving;
+    if (moving || alive) this.frame = requestAnimationFrame(this.tick);
   };
 
   /** Reduced motion: the order stays, the flight becomes a dissolve. */
@@ -306,71 +443,101 @@ export class Home {
     }, 160);
   }
 
-  private budget(gap: number, moving: boolean): void {
+  /**
+   * Resolution follows the machine. It is a number the shaders read, so changing it rebuilds nothing,
+   * and it changes at most once in two seconds, sliding. A picture at rest is always complete.
+   */
+  private budget(gap: number, now: number, moving: boolean): void {
     if (!moving || !this.scene || gap > 90) return;
-    this.slow = gap > SLOW ? this.slow + 1 : Math.max(0, this.slow - 1);
-    if (this.slow < PATIENCE) return;
-    this.slow = 0;
-    this.scene.lower();
+    this.pace += (gap - this.pace) * 0.06;
+    if (now - this.pacedAt < WATCH) return;
+    if (this.pace > SLOW && this.effortGoal > 0.6) {
+      this.ceiling = Math.max(0.6, this.effortGoal * 0.95);
+      this.effortGoal = Math.max(0.6, this.effortGoal * 0.84);
+      this.pacedAt = now;
+    } else if (
+      this.pace < SLOW - 2 &&
+      this.effortGoal < this.ceiling &&
+      now - this.pacedAt > 8000
+    ) {
+      this.effortGoal = Math.min(this.ceiling, this.effortGoal * 1.08);
+      this.pacedAt = now;
+    }
   }
 
-  private place(): void {
-    const { u, view } = this;
+  private place(passes = MOVING, still = false): void {
+    const { u, view, intro } = this;
+    const i = Math.min(LAST - 1, Math.floor(u));
+    const index = INDEX[view.phone ? 'phone' : 'desk'];
+    const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
+    const spin = at - (scaleAt(u) + intro.dolly) * DECADE;
     const past = clamp((window.scrollY - (this.lastTop - view.height)) / view.height);
     if (u > 2.6) this.askBench();
     let shot: Shot | null = null;
     if (this.scene) {
-      shot = this.scene.draw({
-        u,
-        time: this.clock,
-        pointer: [this.pointer.x, this.pointer.y],
-        pan: [this.intro.x, this.intro.y],
-        defocus: this.intro.defocus,
-        turn: [this.turn.x, this.turn.y],
-        past,
-        lit: this.lit,
-      });
+      shot = this.scene.draw(
+        {
+          u,
+          time: this.clock,
+          pointer: [this.pointer.x + intro.lamp, this.pointer.y],
+          dolly: intro.dolly,
+          exposure: intro.exposure,
+          flash: intro.flash,
+          spin: (spin * Math.PI) / 180,
+          defocus: intro.defocus,
+          turn: [this.turn.x, this.turn.y],
+          past,
+          lit: this.lit,
+        },
+        passes,
+      );
       this.eye = shot.eye;
     } else {
       const first = layouts(view)[Math.round(u)];
       if (first) this.eye = first;
     }
-    this.barrel(shot);
+    this.barrel(shot, at, spin, still);
     this.focusWords(past);
     if (shot) this.overlay(shot);
     sound.move(scaleAt(u), 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
     this.arrive(Math.round(u));
   }
 
-  private barrel(shot: Shot | null): void {
-    const { u, eye, view } = this;
-    const box = this.eyeBox;
-    if (!box) return;
+  private barrel(shot: Shot | null, at: number, spin: number, still: boolean): void {
+    const { u, eye, view, intro } = this;
     const open = shot?.eye.open ?? 0;
-    const i = Math.min(LAST - 1, Math.floor(u));
-    const index = INDEX[view.phone ? 'phone' : 'desk'];
-    const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
-    const z = scaleAt(u);
-    const set = (name: string, value: string): void => box.style.setProperty(name, value);
-    set('--ex', `${eye.x.toFixed(1)}px`);
-    set('--ey', `${eye.y.toFixed(1)}px`);
-    set('--er', (eye.r / 100).toFixed(4));
-    set('--turn', `${(at - z * DECADE).toFixed(2)}deg`);
-    set('--index', `${at.toFixed(2)}deg`);
-    set(
-      '--ring',
-      String((1 - smooth(0, 0.12, open)) * (shot?.barrel ?? 1) * smooth(60, 120, eye.r)),
-    );
-    set('--cross', String(this.intro.cross));
-    set('--cx', `${this.intro.cx}px`);
-    set('--cy', `${this.intro.cy}px`);
-    this.dial?.style.setProperty('--dial', `${(-z * 36).toFixed(1)}deg`);
-    if (this.hand) {
-      const reach = Math.max(eye.r, open * Math.hypot(view.width, view.height));
-      this.hand.style.setProperty('--ex', `${eye.x}px`);
-      this.hand.style.setProperty('--ey', `${eye.y}px`);
-      this.hand.style.setProperty('--er', String(u > 4.6 ? 0 : reach / 100));
+    const spot = `translate(${eye.x.toFixed(1)}px, ${eye.y.toFixed(1)}px)`;
+    if (!shot) this.put(this.poster, 'transform', `${spot} scale(${(eye.r / 100).toFixed(4)})`);
+    // The numbers are a layer of their own. While the barrel grows the layer is stretched;
+    // once it stops, the layer is redrawn at its true size and is sharp again.
+    const size = eye.r * 2.27;
+    if (!this.ringSize || (still && Math.abs(size - this.ringSize) > 0.5)) {
+      this.ringSize = size;
+      this.put(this.ring, 'width', `${size.toFixed(1)}px`);
+      this.put(this.ring, 'height', `${size.toFixed(1)}px`);
     }
+    this.put(
+      this.ring,
+      'transform',
+      `${spot} translate(-50%, -50%) scale(${(size / this.ringSize).toFixed(4)})`,
+    );
+    this.put(this.numbers, 'transform', `rotate(${spin.toFixed(2)}deg)`);
+    this.put(this.index, 'transform', `rotate(${at.toFixed(2)}deg)`);
+    const shown = (1 - smooth(0, 0.12, open)) * (shot?.barrel ?? 1) * smooth(60, 120, eye.r);
+    this.put(this.ring, 'opacity', shown.toFixed(3));
+    this.put(this.ring, 'visibility', shown > 0.002 ? 'visible' : 'hidden');
+    this.put(this.cross, 'opacity', String(intro.cross));
+    if (intro.cross) {
+      const [x, y] = [eye.x + intro.cx, eye.y + intro.cy];
+      this.put(
+        this.cross,
+        'transform',
+        `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${(eye.r / 100).toFixed(4)})`,
+      );
+    }
+    this.put(this.dial, '--dial', `${(-scaleAt(u) * 36).toFixed(1)}deg`);
+    const reach = u > 4.6 ? 0 : Math.max(eye.r, open * Math.hypot(view.width, view.height)) / 100;
+    this.put(this.hand, 'transform', `${spot} scale(${reach.toFixed(3)})`);
   }
 
   private focusWords(past: number): void {
@@ -378,21 +545,21 @@ export class Home {
       const away = Math.abs(this.u - i);
       // words leave before the barrel starts to move; the mesh fills the window, so it clears first
       const show = i === 2 ? 1 - smooth(0.08, 0.17, away) : 1 - smooth(0.16, 0.28, away);
-      const lit = show > 0.02;
+      const between = show > 0.02 && show < 0.99;
+      // in the intro the heading goes through the same lens as the wafer
+      const hunting = i === 0 ? Math.abs(this.intro.defocus) * (this.view.phone ? 5 : 8) : 0;
+      const soft = between ? (1 - show) * (this.view.phone ? 9 : 16) : hunting;
       w.classList.toggle('on', show > 0.5 && !(i === LAST && past > 0.4));
-      w.style.setProperty('--show', show.toFixed(3));
-      w.style.setProperty(
-        '--soft',
-        lit && show < 0.99 ? `${((1 - show) * (this.view.phone ? 9 : 16)).toFixed(1)}px` : '0px',
-      );
-      if (i === LAST) w.style.setProperty('--past', past.toFixed(3));
+      this.put(w, '--show', show.toFixed(3));
+      this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
+      this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
+      if (i === LAST) this.put(w, '--past', past.toFixed(3));
     });
   }
 
   private overlay(shot: Shot): void {
     const { u, view } = this;
     // scale bar
-    const bar = this.eyeBox;
     const field = 4 * 10 ** shot.frame.z;
     const widest = Math.min(150, shot.eye.r * 0.7);
     const perMetre = (2 * shot.eye.sr) / field;
@@ -404,35 +571,44 @@ export class Home {
       }
     }
     const unit = UNITS.find(([size]) => length >= size * 0.999) ?? UNITS[3];
-    if (this.barText)
-      this.barText.textContent = `${String(Number((length / unit[0]).toPrecision(2))).replace('.', russian ? ',' : '.')} ${unit[1]}`;
+    const amount = String(Number((length / unit[0]).toPrecision(2)));
+    const label = russian() ? `${amount.replace('.', ',')} ${unit[2]}` : `${amount} ${unit[1]}`;
+    if (this.barText && this.barText.textContent !== label) this.barText.textContent = label;
     // small windows have no gap left for it on the mesh
     const crowded = (view.phone || view.height < 480) && shot.eye.open > 0.2;
-    bar?.style.setProperty('--bw', `${(length * perMetre).toFixed(1)}px`);
     // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
     const aside = smooth(0.3, 1, shot.eye.open);
     const low = Math.min(shot.eye.y + shot.eye.r * 0.7, view.height - 62);
-    bar?.style.setProperty('--bx', `${mix(shot.eye.sx, view.width * 0.63, aside).toFixed(1)}px`);
-    bar?.style.setProperty('--by', `${mix(low, view.height * 0.73, aside).toFixed(1)}px`);
-    bar?.style.setProperty(
-      '--bar-on',
-      crowded ? '0' : String(1 - smooth(LAST - 0.36, LAST - 0.28, u)),
+    const bx = mix(shot.eye.sx, view.width * 0.63, aside);
+    const by = mix(low, view.height * 0.73, aside);
+    this.put(this.barLine, 'width', `${(length * perMetre).toFixed(1)}px`);
+    this.put(
+      this.bar,
+      'transform',
+      `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) translateX(-50%)`,
     );
+    const on = crowded || this.intro.dolly !== 0 ? 0 : 1 - smooth(LAST - 0.36, LAST - 0.28, u);
+    this.put(this.bar, 'opacity', on.toFixed(3));
 
     // names on the chip
     const near = 1 - smooth(0.1, 0.24, Math.abs(u - 1));
+    const sizes = this.read();
     if (this.scene && near > 0) {
       const stem = view.phone ? 26 : 44;
       this.scene.tags(shot).forEach(({ x, y }, i) => {
         const tag = this.tags[i];
         if (!tag) return;
-        const w = tag.offsetWidth;
+        const { w, h } = sizes.tags[i] ?? { w: 0, h: 0 };
         const left = clamp(x - w / 2, 10, view.width - w - 10);
-        tag.style.transform = `translate(${left}px, ${y - stem - tag.offsetHeight}px)`;
-        tag.style.setProperty('--stem', `${stem}px`);
-        tag.style.opacity = String(near);
+        this.put(
+          tag,
+          'transform',
+          `translate(${left.toFixed(1)}px, ${(y - stem - h).toFixed(1)}px)`,
+        );
+        this.put(tag, '--stem', `${stem}px`);
+        this.put(tag, 'opacity', near.toFixed(3));
       });
-    } else for (const tag of this.tags) tag.style.opacity = '0';
+    } else for (const tag of this.tags) this.put(tag, 'opacity', '0');
 
     // inputs lie on their own waveguides, outputs at the ends of theirs
     const mesh = this.words[2];
@@ -440,37 +616,37 @@ export class Home {
       const { enter, leave } = this.scene.rails(shot);
       const side = Math.min(44, Math.max(16, view.width * 0.025));
       const set = (name: string, value: number): void =>
-        mesh.style.setProperty(name, `${value.toFixed(1)}px`);
+        this.put(mesh, name, `${value.toFixed(1)}px`);
       set('--ix', side);
       set('--iw', Math.max(150, (enter[0]?.x ?? 0) - side - 6));
       set('--iy', enter[0]?.y ?? 0);
       set('--jy', enter[1]?.y ?? 0);
       leave.forEach((p, i) => set(`--o${i}`, p.y));
-      set('--otop', $('.head', mesh)?.offsetHeight ?? 0);
-      if (view.phone) this.leads(mesh, shot);
+      set('--otop', sizes.head);
+      if (view.phone) this.leads(mesh, shot, sizes);
     }
   }
 
   /** Upright, the table is wider than the block, so a thin line takes every column to its own rail. */
-  private leads(mesh: HTMLElement, shot: Shot): void {
+  private leads(mesh: HTMLElement, shot: Shot, { table: top, columns, floor }: Sizes): void {
     const { scene, view } = this;
-    const table = $('.outs', mesh);
-    const play = $('.play', mesh);
-    if (!scene || !table || !play) return;
-    const top = table.offsetTop + table.offsetHeight;
+    if (!scene || !top) return;
     const reach = Math.min(40, view.height * 0.045);
-    const line = scene.crossing(shot, top + reach, 1).map(({ x, y }, i) => {
-      const column = $$('li', table)[i];
-      const from = (column?.offsetLeft ?? 0) + (column?.offsetWidth ?? 0) / 2;
-      return `M${from.toFixed(1)} ${top - 1}V${top + 7}L${x.toFixed(1)} ${y.toFixed(1)}`;
-    });
+    const line = scene
+      .crossing(shot, top + reach, 1)
+      .map(
+        ({ x, y }, i) =>
+          `M${(columns[i] ?? 0).toFixed(1)} ${top - 1}V${top + 7}L${x.toFixed(1)} ${y.toFixed(1)}`,
+      );
     $('.leads path', mesh)?.setAttribute('d', line.join(''));
-    const note = $('.note', mesh);
-    const floor = note?.offsetHeight ? note.offsetTop : play.offsetTop;
     const enter = scene.crossing(shot, floor - 18, -1);
     $$('.end', mesh).forEach((end, i) => {
       const { x = 0, y = 0 } = enter[i] ?? {};
-      end.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+      this.put(
+        end,
+        'transform',
+        `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`,
+      );
     });
   }
 
@@ -498,6 +674,17 @@ export class Home {
     });
     document.addEventListener('visibilitychange', () => {
       this.before = this.drawn = performance.now();
+      this.wake(100);
+    });
+    // a table that grew or a longer word: measure again before the next frame needs it
+    const watch = new ResizeObserver(() => {
+      this.sizes = null;
+      this.wake(50);
+    });
+    for (const part of [...this.tags, ...$$('.head, .outs, .play, .note', this.words[2])])
+      watch.observe(part);
+    onLanguage(() => {
+      this.measure();
       this.wake(100);
     });
     document.fonts.ready.then(

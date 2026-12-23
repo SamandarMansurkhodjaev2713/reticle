@@ -1,4 +1,4 @@
-import { $, $$ } from './dom';
+import { $, $$, onLanguage } from './dom';
 
 interface Errors {
   readonly name: string;
@@ -27,12 +27,13 @@ export function request(): void {
   const failed = $('.failed');
   const button = $<HTMLButtonElement>('button[type=submit]', form ?? document);
   if (!form || !ask || !done || !failed || !button) return;
-  const errors = JSON.parse(form.dataset['errors'] ?? '{}') as Errors;
+  const texts = (): Errors => JSON.parse(form.dataset['errors'] ?? '{}') as Errors;
+  let errors = texts();
   const control = (f: Field): HTMLInputElement | HTMLTextAreaElement | null =>
     $<HTMLInputElement>(`#${f}`, form);
   const value = (f: Field): string => control(f)?.value.trim() ?? '';
   const label = $('span', button);
-  const idle = label?.textContent ?? '';
+  let idle = label?.textContent ?? '';
 
   const check = (f: Field): boolean => {
     const ok = RULES[f](value(f));
@@ -62,6 +63,22 @@ export function request(): void {
     done.hidden = !sent;
   };
 
+  const address = (): void => {
+    const note = $('[data-for]', done);
+    if (!note) return;
+    note.textContent = (form.dataset['done'] ?? '')
+      .replace('{name}', value('name'))
+      .replace('{lab}', value('lab'));
+  };
+  onLanguage(() => {
+    errors = texts();
+    for (const f of FIELDS) if (control(f)?.hasAttribute('aria-invalid')) check(f);
+    if (failed.textContent) failed.textContent = errors.send;
+    if (!done.hidden) address();
+    idle = label?.textContent ?? '';
+    if (button.getAttribute('aria-busy') === 'true') busy(true);
+  });
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (button.getAttribute('aria-busy') === 'true') return;
@@ -81,12 +98,7 @@ export function request(): void {
         failed.focus();
         return;
       }
-      const note = $('[data-for]', done);
-      if (note) {
-        note.textContent = (form.dataset['done'] ?? '')
-          .replace('{name}', value('name'))
-          .replace('{lab}', value('lab'));
-      }
+      address();
       flip(true);
       done.focus({ preventScroll: true });
       // the answer is shorter than the form, so without this it would land above the window

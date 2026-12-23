@@ -31,10 +31,10 @@ const still = ({ root }: Context, name: string, alt: string, eager = false): str
 const kitLink = (c: Context): string => (c.page === 'home' ? '#request' : FILES.kit);
 
 function header(c: Context): string {
-  const { t, page } = c;
+  const { t, page, root } = c;
   const ru = t.lang === 'ru';
   const other = `${ru ? '../' : 'ru/'}${page === 'home' ? '' : FILES[page]}`;
-  const swap = `<a class="lang" href="${other || './'}${ru ? '?lang=en' : '?lang=ru'}" lang="${t.other.lang}" hreflang="${t.other.lang}" aria-label="${t.other.label}: ${t.other.name}">${t.other.label}</a>`;
+  const swap = `<a class="lang" data-lang href="${other || './'}${ru ? '?lang=en' : '?lang=ru'}" lang="${t.other.lang}" hreflang="${t.other.lang}" aria-label="${t.other.label}: ${t.other.name}">${t.other.label}</a>`;
   const home = page === 'home' ? '#wafer' : FILES.home;
   const link = (i: number): string =>
     `${page === 'home' ? '' : FILES.home}#${STATIONS[i]?.id ?? ''}`;
@@ -42,16 +42,18 @@ function header(c: Context): string {
 <a class="skip" href="${kitLink(c)}">${t.skip}</a>
 <a class="word" href="${home}" aria-label="${t.nav.home}">Reticle</a>
 <nav class="pages" aria-label="${t.nav.pages}"><a href="${FILES.document}"${page === 'document' ? ' aria-current="page"' : ''}>${t.nav.document}</a>${swap}</nav>
-<button type="button" class="dial" aria-haspopup="dialog" data-menu><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9"/><path d="M0 -12V-6"/></svg><b data-power>${sup(page === 'home' ? -1 : 0)}</b><span>${t.nav.scales}</span></button>
+<button type="button" class="dial" aria-haspopup="dialog" aria-expanded="false" data-menu><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9"/><path d="M0 -12V-6"/></svg><b data-power>${sup(page === 'home' ? -1 : 0)}</b><span>${t.nav.scales}</span></button>
 ${mark(kitLink(c), t.nav.request, t.nav.requestShort)}
 </header>
 <dialog class="menu" aria-label="${t.nav.scales}">
-<div class="wheel" aria-hidden="true">${scale(MENU_DECADE)}</div>
+<div class="sheet"></div>
+<div class="wheel" aria-hidden="true"><div class="glass">${STATIONS.map((s) => `<img alt="" data-src="${root}stills/${s.id}.webp">`).join('')}</div>${scale(MENU_DECADE)}</div>
 <ol class="stops">${t.stations.map((s, i) => `<li><a href="${link(i)}" data-stop="${i}"><b>${sup(STATIONS[i]?.power ?? 0)}</b> <span>${s}</span></a></li>`).join('')}<li class="aside"><a href="${FILES.document}">${t.nav.document}</a></li><li class="aside">${swap}</li></ol>
 <p class="hint">${t.nav.menuHint}</p>
 <button type="button" class="link sound" data-sound aria-pressed="false" data-on="${t.nav.soundOn}" data-off="${t.nav.soundOff}">${t.nav.soundOff}</button>
 <button type="button" class="mark shut" data-close>${corners}<span>${t.nav.close}</span></button>
-</dialog>`;
+</dialog>
+<p class="say" role="status" data-say="${t.nav.changed}"></p>`;
 }
 
 const footer = ({ t }: Context): string =>

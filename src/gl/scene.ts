@@ -7,9 +7,8 @@ import { Stage } from './stage';
 import type { Shot } from './types';
 
 export type { Shot } from './types';
-export type Now = Omit<Moment, 'pointer' | 'pan' | 'turn'> & {
+export type Now = Omit<Moment, 'pointer' | 'turn'> & {
   readonly pointer: readonly [number, number];
-  readonly pan: readonly [number, number];
   readonly turn: readonly [number, number];
 };
 interface Point {
@@ -28,8 +27,8 @@ export class Scene {
     this.stage = new Stage(
       context,
       this.small
-        ? { pixelRatio: 1.75, pixels: 1.01e6, samples: 2, taps: 24 }
-        : { pixelRatio: 1.5, pixels: 2.1e6, samples: 2, taps: 44 },
+        ? { pixelRatio: 2.5, page: 2e6, pixels: 1.01e6, samples: 2, taps: 24 }
+        : { pixelRatio: 2, page: 4.2e6, pixels: 2.1e6, samples: 2, taps: 44 },
       inputs,
       !this.small,
     );
@@ -50,25 +49,28 @@ export class Scene {
     return this.stage.loadBench(base, this.small ? 1024 : 2048);
   }
 
-  /** Spend less per frame. Returns false when there is nothing left to give up. */
-  lower(): boolean {
-    const lowered = this.stage.engine.lower();
-    if (lowered) this.resize(this.view);
-    return lowered;
+  /** Get scale `i` ready to appear. Resolves once a first draw of it can no longer drop a frame. */
+  prepare(i: number): Promise<void> {
+    const level = this.stage.engine.levels[i];
+    return level ? this.stage.engine.prepare(level) : Promise.resolve();
   }
 
-  draw(now: Now): Shot {
+  /** Share of the full resolution a moving frame may use, 0.6 to 1. */
+  set effort(value: number) {
+    this.stage.engine.effort = value;
+  }
+
+  draw(now: Now, passes: number): Shot {
     const shot = compose(
       this.view,
       {
         ...now,
         pointer: new Vector2(...now.pointer),
-        pan: new Vector2(...now.pan),
         turn: new Vector2(...now.turn),
       },
       this.stage.cut,
     );
-    this.stage.render(shot);
+    this.stage.render(shot, passes);
     return shot;
   }
 

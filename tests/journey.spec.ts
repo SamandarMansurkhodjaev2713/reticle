@@ -150,6 +150,54 @@ test('languages keep the place and the choice', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reticle документом');
 });
 
+test('the language changes in place: same scene, same answers, and Back works', async ({
+  page,
+}) => {
+  await page.goto('kit.html?lang=en');
+  await page.evaluate(() => Object.assign(window, { sameLoad: true }));
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await page.getByLabel('Name').fill('Ada Reed');
+  await page.locator('[data-menu]').click();
+  const menu = page.getByRole('dialog');
+  const link = menu.locator('[data-lang]');
+  await link.click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page).toHaveURL(/\/ru\/kit\.html/);
+  await expect(page).toHaveTitle(/Запросить комплект/);
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAttribute('hreflang', 'en');
+  await expect(page.getByRole('status')).toHaveText('Страница теперь на русском');
+  await page.waitForTimeout(1100);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(page.locator('#name')).toHaveValue('Ada Reed');
+  // an error written by the script changes with everything else
+  await expect(page.locator('#email-error')).toHaveText(/Вне допуска/);
+  await page.goBack();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#name')).toHaveValue('Ada Reed');
+  expect(await page.evaluate(() => 'sameLoad' in window)).toBe(true);
+});
+
+test('the menu can change its mind half way', async ({ page }) => {
+  await page.goto(`${HOME}#chip`);
+  await ready(page);
+  const opener = page.locator('[data-menu]');
+  const menu = page.getByRole('dialog');
+  await opener.click();
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.locator('[aria-current=true]')).toBeFocused();
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(900);
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  await expect(opener).toBeFocused();
+});
+
 test('404 can be brought into focus', async ({ page }) => {
   await page.goto('404.html');
   const heading = page.getByRole('heading', { level: 1 });

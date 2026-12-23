@@ -30,8 +30,6 @@ export interface KitLevel extends Level {
   onPage(value: boolean): void;
   /** Red test light in the first `count` fibres. */
   lightUp(count: number): void;
-  /** Give the baked light back to the driver. It is sent again when the kit comes into view. */
-  release(): void;
 }
 
 /** 10^0 m. The dev kit on a bench. One unit is 100 mm, zero is the face of the die. */
@@ -174,24 +172,16 @@ void main(){
   die.position.z = 0.0006;
   scene.add(die);
 
-  let sent = false;
   return {
     scene,
     shared,
     unit: 0.1,
     origin: new Vector3(),
     onPage: (value) => {
-      sent = true;
       uniforms.uPage.value = value ? 1 : 0;
     },
     lightUp: (count) => {
       uniforms.uLit.value = count;
-    },
-    release: () => {
-      if (!sent) return;
-      sent = false;
-      light.dispose();
-      shade.dispose();
     },
     fade: ({ z, returning }) => (returning ? smooth(-2.5, -2.1, z) : 0),
   };

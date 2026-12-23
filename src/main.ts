@@ -1,6 +1,7 @@
 import { $, $$ } from './ui/dom';
 import { request } from './ui/form';
 import { Home } from './ui/home';
+import { language } from './ui/language';
 import { menu } from './ui/menu';
 import { product } from './ui/product';
 import { exposure, soundButtons } from './ui/sound';
@@ -10,6 +11,7 @@ soundButtons();
 exposure();
 product();
 request();
+language();
 
 if (root.classList.contains('live')) new Home().start();
 else {

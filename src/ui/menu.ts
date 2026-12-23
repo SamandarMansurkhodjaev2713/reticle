@@ -1,8 +1,9 @@
 import { gsap } from 'gsap';
-import { clamp } from '../motion/curves';
+import { clamp, mix, smooth } from '../motion/curves';
 import { MENU_DECADE } from '../pages/ring';
 import { STATIONS } from '../state/journey';
 import { $, $$, calm } from './dom';
+import { sound } from './sound';
 
 export interface MenuHooks {
   /** Where the eyepiece is now, so the barrel can grow out of it. */
@@ -12,90 +13,163 @@ export interface MenuHooks {
   go(station: number): boolean;
 }
 
-/** The menu is the barrel: it grows past the screen, turns, and its marks are the sections. */
+const OPEN = 0.72;
+const CLOSE = 0.46;
+/** The power of ten that sits level with the middle of the screen. */
+const MIDDLE = -4.5;
+const angle = (i: number): number => ((STATIONS[i]?.power ?? 0) - MIDDLE) * MENU_DECADE;
+/** Top to bottom on the screen. */
+const ORDER = [5, 0, 1, 2, 3, 4];
+
+/**
+ * The menu is the barrel: it grows past the screen, its scale spreads, and the sections stand on their marks.
+ * Everything is a function of one number, `open`. Closing half way just turns that number round.
+ */
 export function menu(hooks: MenuHooks): void {
   const dialog = $<HTMLDialogElement>('.menu');
-  const wheel = $('.wheel');
-  const turn = $('.wheel .ring');
+  const wheel = $('.wheel', dialog ?? document);
+  const sheet = $('.sheet', dialog ?? document);
+  const numbers = $<SVGElement>('.wheel .turn');
+  const index = $<SVGElement>('.wheel .index');
   const opener = $<HTMLButtonElement>('[data-menu]');
-  if (!dialog || !wheel || !turn || !opener) return;
+  if (!dialog || !wheel || !sheet || !numbers || !index || !opener) return;
   const stops = $$<HTMLAnchorElement>('[data-stop]', dialog);
-  const rest = $$('.aside, .hint, .shut, .sound', dialog);
-  const middle = -4.5;
-  const state = { spin: 0, grow: 1 };
-  const angle = (i: number): number => ((STATIONS[i]?.power ?? 0) - middle) * MENU_DECADE;
+  const rest = $$('.aside a, .hint, .shut, .sound', dialog);
+  const views = $$<HTMLImageElement>('.glass img', dialog);
+  const state = { open: 0, spin: 0, index: 0 };
+  /** The wheel at full size, and what it grows out of. Measured once, when the menu opens. */
+  let box = { x: 0, y: 0, r: 1 };
+  let from = { x: 0, y: 0, r: 1 };
+  let opening = false;
+  let looked = -1;
+
+  const measure = (): void => {
+    wheel.style.transform = '';
+    const { left, top, width } = wheel.getBoundingClientRect();
+    box = { x: left + width / 2, y: top + width / 2, r: width / 2 };
+    from = hooks.from();
+  };
 
   const draw = (): void => {
-    const radius = wheel.offsetWidth / 2;
-    turn.style.setProperty('--turn', `${90 - middle * MENU_DECADE + state.spin}deg`);
-    turn.style.setProperty('--index', '90deg');
-    stops.forEach((stop, i) => {
-      const a = ((angle(i) + state.spin) * Math.PI) / 180;
-      stop.style.setProperty('--px', `${Math.cos(a) * radius + 10}px`);
-      stop.style.setProperty('--py', `${Math.sin(a) * radius}px`);
+    const { open } = state;
+    const grown = smooth(0, 0.78, open);
+    const scale = mix(1, (from.r * 1.135) / box.r, 1 - grown);
+    const x = (from.x - box.x) * (1 - grown);
+    const y = (from.y - box.y) * (1 - grown);
+    const turned = state.spin + (1 - smooth(0.05, 1, open)) * 64;
+    wheel.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(4)})`;
+    sheet.style.opacity = smooth(0, 0.42, open).toFixed(3);
+    numbers.style.transform = `rotate(${(90 - MIDDLE * MENU_DECADE + turned).toFixed(2)}deg)`;
+    index.style.transform = `rotate(${(90 + state.index + turned).toFixed(2)}deg)`;
+    ORDER.forEach((i, place) => {
+      const stop = stops[i];
+      if (!stop) return;
+      const a = ((angle(i) + turned) * Math.PI) / 180;
+      // every name comes into focus as its mark swings into place
+      const sharp = smooth(0.4 + place * 0.05, 0.72 + place * 0.055, open);
+      stop.style.setProperty('--px', `${(x + Math.cos(a) * box.r * scale + 10).toFixed(1)}px`);
+      stop.style.setProperty('--py', `${(y + Math.sin(a) * box.r * scale).toFixed(1)}px`);
+      stop.style.opacity = sharp.toFixed(3);
+      stop.style.filter = sharp < 1 ? `blur(${((1 - sharp) * 9).toFixed(1)}px)` : '';
     });
+    for (const r of rest) r.style.opacity = smooth(0.6, 0.95, open).toFixed(3);
   };
 
-  const place = (): gsap.TweenVars => {
-    const { x, y, r } = hooks.from();
-    const box = wheel.getBoundingClientRect();
-    return {
-      x: x - box.left - box.width / 2,
-      y: y - box.top - box.height / 2,
-      scale: (r * 2.27) / box.width,
-    };
+  const fetchView = (i: number): Promise<void> => {
+    const view = views[i];
+    if (!view) return Promise.resolve();
+    if (!view.src && view.dataset['src']) view.src = view.dataset['src'];
+    return view.decode();
   };
 
-  const open = (): void => {
-    dialog.showModal();
-    gsap.set(wheel, { clearProps: 'transform' });
-    stops.forEach((s, i) => {
-      if (i === hooks.station()) s.setAttribute('aria-current', 'true');
-      else s.removeAttribute('aria-current');
-    });
-    state.spin = 0;
-    draw();
-    stops[Math.max(0, hooks.station())]?.focus({ preventScroll: true });
-    if (calm.matches) return;
-    gsap.from(wheel, { ...place(), duration: 0.55, ease: 'power3.inOut' });
-    gsap.fromTo(
-      state,
-      { spin: 70 },
-      { spin: 0, duration: 0.8, ease: 'power3.out', onUpdate: draw },
+  /** The index slides to a section, and the glass shows what is seen there. */
+  const look = (i: number, quick = false): void => {
+    if (i < 0 || i === looked) return;
+    looked = i;
+    // the picture is decoded before it appears, so turning to it never waits for it
+    fetchView(i).then(
+      () => views.forEach((view, n) => view.classList.toggle('seen', n === looked)),
+      () => undefined,
     );
-    gsap.fromTo([...stops, ...rest], { opacity: 0 }, { opacity: 1, duration: 0.2, delay: 0.3 });
+    if (quick || calm.matches) {
+      state.index = angle(i);
+      draw();
+      return;
+    }
+    sound.click(0.06);
+    gsap.to(state, {
+      index: angle(i),
+      duration: 0.42,
+      ease: 'power3.out',
+      overwrite: 'auto',
+      onUpdate: draw,
+    });
   };
-  const close = (then?: () => void): void => {
+
+  const run = (to: 0 | 1, then?: () => void): void => {
+    opening = to === 1;
+    opener.setAttribute('aria-expanded', String(opening));
     const end = (): void => {
-      dialog.close();
-      gsap.set([wheel, ...stops, ...rest], { clearProps: 'transform,opacity' });
+      draw();
+      if (!opening) dialog.close();
+      else views.forEach((_, i) => void fetchView(i).catch(() => undefined));
       then?.();
     };
     if (calm.matches) {
+      gsap.killTweensOf(state);
+      state.open = to;
       end();
       return;
     }
-    gsap.killTweensOf([wheel, state, ...stops, ...rest]);
-    gsap.to([...stops, ...rest], { opacity: 0, duration: 0.12 });
-    gsap.to(wheel, { ...place(), duration: 0.4, ease: 'power3.inOut', onComplete: end });
+    gsap.to(state, {
+      open: to,
+      duration: (to ? OPEN : CLOSE) * Math.abs(to - state.open),
+      ease: to ? 'power1.out' : 'power1.in',
+      overwrite: 'auto',
+      onUpdate: draw,
+      onComplete: end,
+    });
+  };
+
+  const open = (): void => {
+    if (!dialog.open) dialog.showModal();
+    measure();
+    state.spin = 0;
+    looked = -1;
+    const here = hooks.station();
+    stops.forEach((s, i) => {
+      if (i === here) s.setAttribute('aria-current', 'true');
+      else s.removeAttribute('aria-current');
+    });
+    look(Math.max(0, here), true);
+    draw();
+    stops[Math.max(0, here)]?.focus({ preventScroll: true });
+    run(1);
+  };
+  const close = (then?: () => void): void => {
+    from = hooks.from();
+    run(0, then);
   };
 
   opener.addEventListener('click', open);
   for (const grab of $$<SVGElement>('.eye .grab')) grab.addEventListener('click', open);
-  $('[data-close]', dialog)?.addEventListener('click', () => close());
+  $('[data-close]', dialog)?.addEventListener('click', () => (opening ? close() : run(1)));
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    close();
+    if (opening) close();
+    else run(1);
   });
   stops.forEach((stop, i) => {
+    stop.addEventListener('focus', () => look(i));
+    stop.addEventListener('pointerenter', () => look(i));
     stop.addEventListener('click', (event) => {
-      if (!hooks.go(-1)) return;
+      if (event.metaKey || event.ctrlKey || !hooks.go(-1)) return;
       event.preventDefault();
       close(() => hooks.go(i));
     });
   });
 
-  // Turning: drag, wheel or arrow keys. The nearest mark falls into the index.
+  // Turning: drag, wheel or arrow keys. The nearest mark falls level with the middle.
   const limit = angle(4) - angle(5);
   const settle = (): void => {
     const nearest = stops.reduce(
@@ -103,10 +177,17 @@ export function menu(hooks: MenuHooks): void {
         Math.abs(angle(i) + state.spin) < Math.abs(angle(best) + state.spin) ? i : best,
       0,
     );
-    gsap.to(state, { spin: -angle(nearest), duration: 0.35, ease: 'power3.out', onUpdate: draw });
+    look(nearest);
+    gsap.to(state, {
+      spin: -angle(nearest),
+      duration: 0.35,
+      ease: 'power3.out',
+      overwrite: 'auto',
+      onUpdate: draw,
+    });
   };
   const nudge = (degrees: number): void => {
-    gsap.killTweensOf(state);
+    gsap.killTweensOf(state, 'spin');
     state.spin = clamp(state.spin + degrees, -limit / 2, limit / 2);
     draw();
   };
@@ -128,7 +209,7 @@ export function menu(hooks: MenuHooks): void {
   });
   wheel.addEventListener('pointermove', (event) => {
     if (held === null) return;
-    nudge(((event.clientY - held) / wheel.offsetWidth) * 115);
+    nudge(((event.clientY - held) / (box.r * 2)) * 115);
     held = event.clientY;
   });
   const release = (): void => {
@@ -141,11 +222,12 @@ export function menu(hooks: MenuHooks): void {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const order = [5, 0, 1, 2, 3, 4];
-    const now = order.findIndex((i) => stops[i] === document.activeElement);
-    stops[order[clamp(now + step, 0, 5)] ?? 0]?.focus();
+    const now = ORDER.findIndex((i) => stops[i] === document.activeElement);
+    stops[ORDER[clamp(now + step, 0, 5)] ?? 0]?.focus();
   });
   window.addEventListener('resize', () => {
-    if (dialog.open) draw();
+    if (!dialog.open) return;
+    measure();
+    draw();
   });
 }

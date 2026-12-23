@@ -17,13 +17,17 @@
 
 **Focus.** Every pixel stores a signed circle of confusion, `aperture × (depth − focus) / depth`. On the way down focus leads the camera by up to 3.5% of the distance, so the next layer sharpens first. Words blur up to 16 px (9 px on a phone) between 0.27 and 0.42 of the way to the next station.
 
-**Intro, 2.3 s, first visit only.** The crosshair overshoots by 12% of the radius and returns. Focus starts 1.5 beyond, passes to −0.7, comes back to 0.22, settles. Any touch ends it.
+**Intro, 2.2 s, once a visit.** One search for focus. The shutter closes and the lamp warms up over a single die (0.5 s). The head pulls back 0.6 of a decade to the whole wafer (1.45 s). Focus starts 1.7 beyond, runs past sharp to −0.75, returns to 0.26 and settles at 1.65 s, where the exposure fires and decays in half a second. The heading goes through the same lens. The last frame of the intro is the first frame of the page. Coming back within a visit: 0.42 s of focusing. Any key, touch or wheel jumps to the last frame, without the flash.
+
+**Menu, 0.72 s to open, 0.46 s to close.** The barrel grows out of the eyepiece, its scale spreads, and every name comes into focus as its mark swings into place. All of it is a function of one number, so Escape half way turns that number round and nothing jumps. Pointing at a section slides the index to its mark and shows that section in the glass.
+
+**Language, 0.82 s.** A photomask crosses the window in four fields, each scanned the other way, and exposes the page in the other language behind a slot of light. The page is not loaded again: scene, scroll and form stay. A browser without view transitions swaps the text under the same mask at once.
 
 **Button.** Corner marks close in 180 ms. A press exposes it for 80 ms, one step, no fade.
 
 **Light in the mesh.** The wave moves along the strips continuously; phase is a soft swell in brightness, never a gap. It runs at 30 frames a second when nothing else moves.
 
-**Rest.** One frame loop. It stops when scroll, pointer and light are still, and whenever the tab is hidden.
+**Rest.** A resting picture is drawn four times with shifts smaller than a pixel and averaged, so edges are smoother than the target could hold; the kit is also drawn in tiles at the full density of the screen. One frame loop. It stops when scroll, pointer and light are still, and whenever the tab is hidden.
 
 **Reduced motion.** Same order, no flight: a 160 ms dissolve from station to station. The wave stands still.
 
@@ -39,4 +43,8 @@ Every pixel of the shared render target costs 44 bytes: 16 for two half-float sa
 | Room reflections | 6 MB                       | 6 MB                   |
 | **Total**        | **118 MB**                 | **57 MB**              |
 
-The canvas itself adds 4 bytes a pixel for every buffer the browser keeps. Baked light leaves the card whenever the camera is not on its way to the kit. If frames stay above 24 ms, resolution drops by a fifth, then blur samples follow.
+The canvas adds 4 bytes a pixel for every buffer the browser keeps: up to 4.2 Mpx on a computer, 2 Mpx on a phone.
+
+**Following the machine.** Moving frames may use a smaller part of the same target. When frames average above 19.5 ms, that part shrinks by 16%, at most once in two seconds, sliding; nothing is allocated or compiled. Resting frames always use all of it.
+
+**No first-time costs in a frame.** Every scale is compiled in the driver's threads and drawn once into a 4 × 4 corner while the page is idle, before the visitor can reach it.

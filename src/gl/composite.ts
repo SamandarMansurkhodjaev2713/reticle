@@ -1,3 +1,5 @@
+import { RELEASE } from './glsl';
+
 export const COMPOSITE_VERTEX = /* glsl */ `
 in vec3 position;
 void main(){ gl_Position=vec4(position.xy,0.0,1.0); }`;
@@ -10,20 +12,23 @@ void main(){ gl_Position=vec4(position.xy,0.0,1.0); }`;
 export const FOCUS_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uEye;
-uniform vec2 uSize; uniform float uBlur;
+uniform vec2 uSize,uFit; uniform float uBlur,uTurn;
 out vec4 o;
+${RELEASE}
+// the picture fills only a corner of the target; past its edge lie leftovers of older frames
+vec4 eye(vec2 at){ vec4 c=texture(uEye,clamp(at,vec2(0.5),uFit-0.5)/uSize); return vec4(stretch(c.rgb),c.a); }
 float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
 
 void main(){
   vec2 at=gl_FragCoord.xy;
-  vec4 c=texture(uEye,at/uSize);
+  vec4 c=eye(at);
   float own=(c.a*2.0-1.0)*uBlur;
   vec3 sum=c.rgb; float total=1.0, spread=abs(own)/uBlur;
-  float a=grain(at)*6.2832;
+  float a=(grain(at)+uTurn)*6.2832;
   for(int i=1;i<TAPS;i++){
     float r=sqrt(float(i)/float(TAPS))*uBlur;
     a+=2.39996323;
-    vec4 s=texture(uEye,(at+vec2(cos(a),sin(a))*r)/uSize);
+    vec4 s=eye(at+vec2(cos(a),sin(a))*r);
     float theirs=(s.a*2.0-1.0)*uBlur;
     float reach=theirs>own?min(abs(theirs),abs(own)*2.0):abs(theirs);
     float w=smoothstep(r-1.5,r+1.5,reach);
@@ -45,32 +50,35 @@ vec3 develop(vec3 x){
 export const BENCH_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uEye;
-uniform vec2 uSize; uniform float uBenchFade;
+uniform vec2 uSize; uniform vec4 uMap; uniform float uShare;
 out vec4 o;
 ${DEVELOP}
+${RELEASE}
 void main(){
-  vec4 b=texture(uEye,gl_FragCoord.xy/uSize);
-  o=vec4(develop(b.rgb/max(b.a,1e-3))*b.a,b.a)*uBenchFade;
+  vec4 b=texture(uEye,(gl_FragCoord.xy*uMap.xy+uMap.zw)/uSize);
+  o=vec4(develop(stretch(b.rgb/max(b.a,1e-3)))*b.a,b.a)*uShare;
 }`;
 
 /** Second pass: smooths the grain the spiral leaves, then puts the eyepiece on the page. */
 export const COMPOSITE_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uSoft;
-uniform vec2 uSize; uniform vec4 uCircle;
-uniform float uOpen,uBlur,uBarrel;
+uniform vec2 uSize,uFit,uPage,uLamp; uniform vec4 uCircle,uMap;
+uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare;
 out vec4 o;
 float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
+vec4 soft(vec2 at){ return texture(uSoft,clamp(at,vec2(0.5),uFit-0.5)/uSize); }
 
 vec3 picture(vec2 at){
-  vec4 c=texture(uSoft,at/uSize);
+  at=at*uMap.xy+uMap.zw;
+  vec4 c=soft(at);
   // the wider the blur, the wider the smoothing; sharp pixels are left alone
   float r=clamp(c.a*uBlur*0.30,0.0,3.2);
   if(r<0.35) return c.rgb;
   vec3 sum=c.rgb*2.0; float total=2.0;
   for(int i=0;i<12;i++){
     float a=float(i)*2.39996323, k=r*sqrt((float(i)+0.5)/12.0)*1.35;
-    vec4 s=texture(uSoft,(at+vec2(cos(a),sin(a))*k)/uSize);
+    vec4 s=soft(at+vec2(cos(a),sin(a))*k);
     float w=smoothstep(0.0,0.5,s.a/max(c.a,1e-3)); sum+=s.rgb*w; total+=w;
   }
   return sum/total;
@@ -78,42 +86,71 @@ vec3 picture(vec2 at){
 
 ${DEVELOP}
 
+/**
+ * The barrel, black anodised aluminium. From the glass out: a polished chamfer, the engraved face as
+ * it left the lathe, a groove with grease in it, and the knurled grip. It turns with the zoom.
+ */
+vec3 metal(vec2 d,float r,float R,float ring){
+  float t=clamp((r-R)/max(ring,1.0),0.0,1.0), px=1.0/max(ring,1.0);
+  vec2 n=d/max(r,1.0), side=vec2(-n.y,n.x);
+  vec3 L=normalize(vec3(uLamp.x*0.8-0.45,uLamp.y*0.8+0.80,0.62));
+  vec2 l=normalize(L.xy);
+  // turned metal throws its highlight along the radius that faces the light, and along the opposite one
+  float across=dot(side,l), sheen=pow(1.0-across*across,18.0)*(dot(n,l)>0.0?1.0:0.55);
+  float turned=0.5+0.5*sin(r*2.1);
+  vec3 c=vec3(0.0100,0.0091,0.0082)*(0.8+0.4*turned)+vec3(0.078,0.051,0.010)*sheen*(0.75+0.5*turned);
+
+  float lip=smoothstep(0.052,0.030,t);
+  c=mix(c,vec3(0.016,0.013,0.008)+vec3(0.95,0.69,0.15)*pow(max(dot(-n,l),0.0),3.0)*0.75+vec3(0.30,0.20,0.02)*pow(max(dot(n,l),0.0),6.0)*0.5,lip);
+
+  float groove=smoothstep(0.835-px,0.845,t)*smoothstep(0.888+px,0.876,t);
+  c=mix(c,vec3(0.0015),groove*0.92);
+  c+=vec3(0.80,0.57,0.12)*groove*smoothstep(0.012,0.0,abs(t-0.853))*pow(max(dot(-n,l),0.0),5.0)*0.55;
+
+  float grip=smoothstep(0.880-px,0.884+px,t);
+  if(grip>0.0){
+    const float TEETH=168.0;
+    float s=clamp((t-0.882)/0.118,0.0,1.0), phase=(atan(d.y,d.x)+uSpin)*TEETH;
+    float fine=smoothstep(2.5,6.0,6.2832*r/TEETH), high=0.5+0.5*cos(phase)*fine;
+    // a tooth is a small roof, and the whole grip is rounded over towards the page
+    float roof=clamp(sin(phase)*1.8,-1.0,1.0)*0.85*fine*smoothstep(0.0,0.14,s)*smoothstep(1.0,0.86,s);
+    vec3 N=normalize(vec3(side*roof+n*(s*s*1.25-0.10),0.85));
+    vec3 H=normalize(L+vec3(0.0,0.0,1.0));
+    float diffuse=max(dot(N,L),0.0), spark=pow(max(dot(N,H),0.0),16.0);
+    vec3 k=vec3(0.021,0.0175,0.011)*(0.25+0.75*high)+vec3(0.98,0.69,0.16)*(diffuse*diffuse*0.12+spark*0.55)*mix(0.22,1.0,high);
+    // the yellow page, reflected in the lower edge
+    k+=vec3(0.62,0.40,0.0)*pow(s,5.0)*0.20;
+    c=mix(c,k*mix(0.35,1.0,smoothstep(0.0,0.10,s)),grip);
+  }
+  return c*mix(1.0,0.25,smoothstep(2.0,0.0,r-R));
+}
+
 void main(){
   vec2 at=gl_FragCoord.xy, d=at-uCircle.xy;
-  float r=length(d), R=uCircle.z+uOpen*length(uSize)*1.05;
+  float r=length(d), R=uCircle.z+uOpen*length(uPage)*1.05;
   float ring=uCircle.z*0.135*(1.0-uOpen), outer=R+ring;
 
   // the eyepiece stands on the page and drops a shadow away from the ceiling light
   float lift=uCircle.z*0.10*(1.0-uOpen);
   float s=length(d-vec2(lift*0.7,-lift*1.3))-outer;
-  float shade=(1.0-smoothstep(-lift*0.9,lift*1.7,s))*0.42*uBarrel*(1.0-uOpen);
+  float shade=(1.0-smoothstep(-lift*0.9,lift*1.7,s))*0.42;
+  // and a tight dark line where it touches
+  shade=max(shade,(1.0-smoothstep(0.0,lift*0.55,length(d-vec2(lift*0.10,-lift*0.18))-outer))*0.40)*uBarrel*(1.0-uOpen);
   o=vec4(vec3(0.20,0.11,0.0)*shade,shade);
 
   float body=clamp(outer-r+0.5,0.0,1.0)*uBarrel;
-  if(body<=0.0) return;
-  vec3 c;
-  if(r>R-1.0){
-    // black anodised barrel: a flat engraved face, a rounded outer edge with knurling, a chamfer at the glass
-    float t=clamp((r-R)/max(ring,1.0),0.0,1.0);
-    vec2 n=d/max(r,1.0);
-    float a=atan(d.y,d.x);
-    float turned=0.5+0.5*sin(r*2.1);
-    c=vec3(0.0105,0.0095,0.0085)+0.003*turned;
-    float edge=smoothstep(0.86,1.0,t);
-    float knurl=smoothstep(-0.2,0.6,sin(a*260.0));
-    float light=max(dot(n,normalize(vec2(-0.45,0.9))),0.0);
-    c=mix(c,vec3(0.03,0.026,0.018)+vec3(0.95,0.68,0.10)*pow(light,3.0)*(0.22+0.5*knurl)*(1.0-pow(abs(t*14.0-13.2),2.0)*0.6),edge);
-    float lip=smoothstep(0.055,0.0,t);
-    c+=vec3(0.85,0.62,0.12)*lip*pow(max(dot(-n,normalize(vec2(-0.45,0.9))),0.0),2.0)*0.55;
-    c+=vec3(0.050,0.031,0.005)*pow(max(0.0,cos(a*2.0-0.9)),8.0)*(1.0-edge);
-    c=develop(max(c,0.0));
-    c=mix(c,vec3(0.0),smoothstep(1.5,0.0,r-R)*0.7);
-  } else {
-    c=picture(at);
-    float v=r/R;
-    c*=mix(1.0-0.62*smoothstep(0.80,1.0,v)*(1.0-uOpen),1.0,uOpen);
-    c=develop(c);
-    c+=(grain(at+17.0)-0.5)/255.0*1.6;
+  if(body>0.0){
+    vec3 c;
+    float glass=clamp(R-r+0.5,0.0,1.0);
+    if(glass<1.0) c=develop(max(metal(d,r,R,ring),0.0));
+    if(glass>0.0){
+      vec3 p=picture(at)*uExpose*(1.0+uFlash*5.0)+uFlash*vec3(0.9,0.85,0.7);
+      // the wall of the barrel shades the rim of the field
+      p*=mix(1.0-0.66*smoothstep(0.80,1.0,r/R),1.0,uOpen);
+      p=develop(p)+(grain(at+17.0)-0.5)/255.0*1.6;
+      c=mix(c,p,glass);
+    }
+    o=vec4(mix(o.rgb,c,body),mix(o.a,1.0,body));
   }
-  o=vec4(mix(o.rgb,c,body),mix(o.a,1.0,body));
+  o*=uShare;
 }`;

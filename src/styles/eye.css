@@ -19,7 +19,7 @@
   width: 100%;
   height: 100%;
   opacity: 0;
-  transition: opacity 0.35s;
+  transition: opacity 0.12s;
 }
 .ready .eye canvas {
   opacity: 1;
@@ -39,8 +39,7 @@
   border-radius: 50%;
   background: #130b03;
   box-shadow: 0 0 0 13.5px var(--black);
-  transform: translate(var(--ex), var(--ey)) scale(var(--er));
-  transition: opacity 0.35s;
+  transition: opacity 0.12s;
 }
 .ready .poster {
   opacity: 0;
@@ -49,24 +48,21 @@
   position: absolute;
   left: 0;
   top: 0;
-  width: 454px;
-  height: 454px;
-  margin: -227px;
+  will-change: transform;
+}
+.ring svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: visible;
 }
-.eye .ring {
-  transform: translate(var(--ex), var(--ey)) scale(calc(var(--er) / 2));
-  opacity: var(--ring, 1);
+.ring .turn {
+  will-change: transform;
 }
 .ring .grab {
   fill: none;
   stroke: transparent;
-}
-.ring .turn {
-  rotate: var(--turn, 0deg);
-}
-.ring .index {
-  rotate: var(--index, 0deg);
 }
 .ring path {
   stroke: #a9a49a;
@@ -96,9 +92,7 @@
   width: 200px;
   height: 200px;
   margin: -100px;
-  transform: translate(calc(var(--ex) + var(--cx, 0px)), calc(var(--ey) + var(--cy, 0px)))
-    scale(var(--er));
-  opacity: var(--cross, 0);
+  opacity: 0;
   background:
     linear-gradient(var(--yellow), var(--yellow)) 50% 0 / 0.5px 44px no-repeat,
     linear-gradient(var(--yellow), var(--yellow)) 50% 100% / 0.5px 44px no-repeat,
@@ -110,8 +104,7 @@
   position: absolute;
   left: 0;
   top: 0;
-  transform: translate(var(--bx), var(--by)) translateX(-50%);
-  opacity: var(--bar-on, 0);
+  opacity: 0;
   color: #fff;
   font-weight: 800;
   font-size: 17px;
@@ -121,7 +114,7 @@
 }
 .bar i {
   display: block;
-  width: var(--bw, 80px);
+  width: 80px;
   height: 12px;
   margin: 0 auto 4px;
   border: solid #fff;
@@ -137,7 +130,6 @@
   height: 200px;
   margin: -100px;
   border-radius: 50%;
-  transform: translate(var(--ex), var(--ey)) scale(var(--er));
   touch-action: pan-y;
 }
 .live .turntable {
@@ -196,4 +188,12 @@
   .tags span {
     font-size: 15px;
   }
+}
+/* The exposure at the end of the intro lights the whole page for a moment. */
+.flash {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  background: #fff;
+  pointer-events: none;
 }

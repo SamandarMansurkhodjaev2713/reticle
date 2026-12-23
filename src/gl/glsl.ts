@@ -5,8 +5,16 @@ const pair = ([a, b]: readonly [number, number]): string => `${f(a)},${f(b)}`;
 
 /** Lens: how far out of focus a surface is, signed, packed in alpha for the blur pass. */
 export const LENS = /* glsl */ `
+// Samples of one pixel are averaged before the exposure is applied, so a lamp glint would outvote
+// every other sample and leave a staircase. Light is stored squeezed below 1 and stretched back later.
+vec3 press(vec3 c){ c=max(c,0.0); return c/(1.0+max(c.r,max(c.g,c.b))); }
 uniform vec3 uLens; // distance to the target, focus as a share of it, aperture
 float coc(float depth){ return clamp(uLens.z*(1.0-uLens.y*uLens.x/max(depth,1e-5)),-1.0,1.0)*0.5+0.5; }
+`;
+
+/** Undoes `press` for the passes that read the shared target. */
+export const RELEASE = /* glsl */ `
+vec3 stretch(vec3 c){ return c/max(1.0-max(c.r,max(c.g,c.b)),0.004); }
 `;
 
 /**

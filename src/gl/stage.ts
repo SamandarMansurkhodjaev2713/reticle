@@ -46,13 +46,13 @@ export class Stage {
     if (this.bench) return;
     const bench = await kit(this.engine.room, base, detail);
     this.bench = bench;
+    await this.engine.prepare(bench);
     this.engine.levels.unshift(bench);
-    await this.engine.warm();
     this.engine.bench = bench;
   }
 
-  render(shot: Shot): void {
-    this.engine.render(shot);
+  render(shot: Shot, passes: number): void {
+    this.engine.render(shot, passes);
   }
 
   dispose(): void {

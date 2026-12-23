@@ -29,5 +29,7 @@ export function scale(decade = DECADE): string {
     const stop = STATIONS.some((s) => s.power === e);
     numbers += `<text transform="rotate(${e * decade}) translate(0 ${-(RADIUS + 11.5)})"${stop ? ' class="stop"' : ''}>${sup(e)}</text>`;
   }
-  return `<svg class="ring" viewBox="${-outer} ${-outer} ${outer * 2} ${outer * 2}" aria-hidden="true"><circle class="grab" r="${(RADIUS + outer) / 2}" stroke-width="${outer - RADIUS}"/><g class="turn"><path d="${ticks}"/>${numbers}</g><g class="index"><path d="M0 ${-RADIUS + 1}L-5 ${-RADIUS + 11}H5Z"/></g></svg>`;
+  const box = `viewBox="${-outer} ${-outer} ${outer * 2} ${outer * 2}"`;
+  // two pictures, so the numbers can turn as a layer without being drawn again
+  return `<div class="ring" aria-hidden="true"><svg class="turn" ${box}><path d="${ticks}"/>${numbers}</svg><svg class="index" ${box}><circle class="grab" r="${(RADIUS + outer) / 2}" stroke-width="${outer - RADIUS}"/><path d="M0 ${-RADIUS + 1}L-5 ${-RADIUS + 11}H5Z"/></svg></div>`;
 }

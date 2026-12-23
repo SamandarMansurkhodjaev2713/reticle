@@ -63,4 +63,9 @@ export interface Shot {
   } | null;
   /** 1 while the eyepiece is there at all. */
   readonly barrel: number;
+  /** How far the barrel is turned, radians. */
+  readonly spin: number;
+  /** Lamp brightness, 1 is normal, and the exposure flash on top of it. */
+  readonly exposure: number;
+  readonly flash: number;
 }

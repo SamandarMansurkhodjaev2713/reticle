@@ -1,5 +1,8 @@
 import {
+  CustomBlending,
   HalfFloatType,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
   LinearFilter,
   Mesh,
   OrthographicCamera,
@@ -31,12 +34,22 @@ const TAN = 0.25;
 const OPAQUE: Lens = { focus: -1e4, aperture: 1 };
 
 export interface Quality {
+  /** Most device pixels per CSS pixel, and most in all, for the canvas on the page. */
   readonly pixelRatio: number;
-  /** Most pixels a render target may hold. Each one costs 44 bytes of video memory at two samples. */
+  readonly page: number;
+  /** Most pixels in the shared render target. Each one costs 44 bytes of video memory at two samples. */
   readonly pixels: number;
   readonly samples: number;
   readonly taps: number;
 }
+
+/** Where the samples of a still frame sit inside a pixel: a turned grid, so no edge angle is missed. */
+const JITTER = [
+  [-0.125, -0.375],
+  [0.375, -0.125],
+  [0.125, 0.375],
+  [-0.375, 0.125],
+] as const;
 
 export class Engine {
   readonly renderer: WebGLRenderer;
@@ -52,15 +65,22 @@ export class Engine {
   private readonly onPage: RawShaderMaterial;
   private readonly screen = new Scene();
   private readonly quad: Mesh<PlaneGeometry, RawShaderMaterial>;
+  /** The canvas and the shared target, both in their own pixels. */
+  private readonly page = new Vector2(1, 1);
   private readonly size = new Vector2(1, 1);
+  /** The part of the target in use for this draw, from its corner. */
+  private readonly fit = new Vector2(1, 1);
+  private readonly css = new Vector2(1, 1);
   private ratio = 1;
+  /** Share of the full resolution spent on a moving frame. A still frame always gets all of it. */
+  effort = 1;
   private readonly scratch = new Vector3();
   private readonly up = new Vector3();
   private readonly rect = new Vector4();
 
   constructor(
     context: WebGL2RenderingContext,
-    private quality: Quality,
+    private readonly quality: Quality,
   ) {
     this.renderer = new WebGLRenderer({
       canvas: context.canvas,
@@ -87,6 +107,8 @@ export class Engine {
       uniforms: {
         uEye: { value: this.eyeTarget.texture },
         uSize: { value: this.size },
+        uFit: { value: this.fit },
+        uTurn: { value: 0 },
         uBlur: { value: 20 },
       },
     });
@@ -94,29 +116,38 @@ export class Engine {
       glslVersion: GLSL3,
       vertexShader: COMPOSITE_VERTEX,
       fragmentShader: COMPOSITE_FRAGMENT,
-      transparent: true,
-      premultipliedAlpha: true,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
       depthTest: false,
       uniforms: {
         uSoft: { value: this.softTarget.texture },
         uSize: { value: this.size },
+        uFit: { value: this.fit },
+        uPage: { value: this.page },
+        uMap: { value: new Vector4() },
         uCircle: { value: new Vector4() },
+        uLamp: { value: new Vector2() },
         uOpen: { value: 0 },
         uBlur: { value: 20 },
         uBarrel: { value: 1 },
+        uSpin: { value: 0 },
+        uExpose: { value: 1 },
+        uFlash: { value: 0 },
+        uShare: { value: 1 },
       },
     });
     this.onPage = new RawShaderMaterial({
       glslVersion: GLSL3,
       vertexShader: COMPOSITE_VERTEX,
       fragmentShader: BENCH_FRAGMENT,
-      transparent: true,
-      premultipliedAlpha: true,
+      blending: CustomBlending,
+      blendSrc: OneFactor,
       depthTest: false,
       uniforms: {
         uEye: { value: this.eyeTarget.texture },
         uSize: { value: this.size },
-        uBenchFade: { value: 0 },
+        uMap: { value: new Vector4() },
+        uShare: { value: 0 },
       },
     });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.composite);
@@ -125,12 +156,22 @@ export class Engine {
     this.room = this.bakeRoom();
   }
 
-  /** Build the shaders for scales the visitor has not reached yet, so arriving there drops no frames. */
-  async warm(): Promise<void> {
-    this.renderer.setRenderTarget(this.eyeTarget);
-    const jobs = this.levels.map((l) => this.renderer.compileAsync(l.scene, this.camera));
-    this.renderer.setRenderTarget(null);
-    await Promise.all(jobs);
+  /**
+   * Builds one level's shaders in the driver's own threads, then draws it once into a corner of the target,
+   * so its buffers and textures are on the card before the visitor gets there.
+   */
+  async prepare(level: Level): Promise<void> {
+    const { renderer, eyeTarget } = this;
+    renderer.setRenderTarget(eyeTarget);
+    const built = renderer.compileAsync(level.scene, this.camera);
+    renderer.setRenderTarget(null);
+    await built;
+    eyeTarget.viewport.set(0, 0, 4, 4);
+    eyeTarget.scissor.set(0, 0, 4, 4);
+    eyeTarget.scissorTest = true;
+    renderer.setRenderTarget(eyeTarget);
+    renderer.render(level.scene, this.camera);
+    renderer.setRenderTarget(null);
   }
 
   private bakeRoom(): Texture {
@@ -155,29 +196,17 @@ export class Engine {
   }
 
   resize(width: number, height: number): void {
-    this.ratio = Math.min(
-      window.devicePixelRatio || 1,
-      this.quality.pixelRatio,
-      Math.sqrt(this.quality.pixels / (width * height)),
-    );
-    this.renderer.setPixelRatio(this.ratio);
-    this.renderer.setSize(width, height, false);
-    this.renderer.getDrawingBufferSize(this.size);
+    const area = width * height;
+    const { pixelRatio, page, pixels } = this.quality;
+    this.css.set(width, height);
+    this.ratio = Math.min(window.devicePixelRatio || 1, pixelRatio, Math.sqrt(page / area));
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(Math.floor(width * this.ratio), Math.floor(height * this.ratio), false);
+    this.renderer.getDrawingBufferSize(this.page);
+    const inner = Math.min(this.ratio, Math.sqrt(pixels / area));
+    this.size.set(Math.floor(width * inner), Math.floor(height * inner));
     this.eyeTarget.setSize(this.size.x, this.size.y);
     this.softTarget.setSize(this.size.x, this.size.y);
-  }
-
-  /** Called when frames get expensive. Resolution goes first, then the number of blur samples. */
-  lower(): boolean {
-    if (this.quality.pixelRatio <= 0.8) return false;
-    this.quality = {
-      ...this.quality,
-      pixelRatio: Math.max(0.8, Math.min(this.ratio, this.quality.pixelRatio) * 0.8),
-      taps: Math.max(18, Math.round(this.quality.taps * 0.75)),
-    };
-    this.focus.defines['TAPS'] = this.quality.taps;
-    this.focus.needsUpdate = true;
-    return true;
   }
 
   /** Point the shared camera. Every level looks along the same ray, so nested scenes line up exactly. */
@@ -187,6 +216,8 @@ export class Engine {
     eye: EyeLayout,
     z: number,
     lens: Lens,
+    /** Pixels per CSS pixel for this draw, and the part of the page it covers, in those pixels. */
+    ratio: number,
     area: Vector4,
   ): void {
     const distance = (2 * 10 ** z) / TAN / level.unit;
@@ -203,9 +234,9 @@ export class Engine {
     camera.updateMatrixWorld();
     const near = distance * 0.04;
     const far = distance * 40;
-    const k = (TAN * near) / (eye.sr * this.ratio);
-    const cx = eye.sx * this.ratio;
-    const cy = this.size.y - eye.sy * this.ratio;
+    const k = (TAN * near) / (eye.sr * ratio);
+    const cx = eye.sx * ratio;
+    const cy = (this.css.y - eye.sy) * ratio;
     camera.projectionMatrix.makePerspective(
       (area.x - cx) * k,
       (area.x + area.z - cx) * k,
@@ -216,7 +247,7 @@ export class Engine {
     );
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     level.shared.uLens.value.set(distance, lens.focus, lens.aperture);
-    level.shared.uPixel.value = (distance * TAN) / (eye.sr * this.ratio);
+    level.shared.uPixel.value = (distance * TAN) / (eye.sr * ratio);
   }
 
   /** Where a point (metres from the die centre) lands on the page, CSS pixels. */
@@ -240,87 +271,155 @@ export class Engine {
     level.shared.uLamp.value.set(-0.5 + lamp.x, 0.5 + lamp.y, 0.72).normalize();
   }
 
-  render(shot: Shot): void {
-    const { renderer, size } = this;
-    const { eye, frame } = shot;
-    const u = this.composite.uniforms;
-    const blur = Math.min(26, Math.max(9, eye.sr * 0.045)) * this.ratio;
-
+  /**
+   * `passes` is how many slightly shifted pictures go into one frame: one while things move,
+   * more once they rest, when there is time to draw every edge properly.
+   */
+  render(shot: Shot, passes: number): void {
+    const { renderer } = this;
     renderer.setRenderTarget(null);
+    renderer.setViewport(0, 0, this.page.x, this.page.y);
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
-
     const bench = this.bench;
+    const both = bench !== null && shot.bench !== null && shot.barrel > 0;
     if (bench && shot.bench && shot.bench.fade > 0) {
-      this.eyeTarget.viewport.set(0, 0, size.x, size.y);
-      this.eyeTarget.scissorTest = false;
-      renderer.setRenderTarget(this.eyeTarget);
-      renderer.setClearColor(0x000000, 0);
-      renderer.clear();
-      bench.shared.uFade.value = 1;
-      bench.shared.uTime.value = frame.time;
-      Engine.lamp(bench, shot.lamp);
-      bench.onPage(true);
-      bench.lightUp(shot.bench.lit);
-      const area = this.rect.set(0, 0, size.x, size.y);
-      this.aim(bench, shot.bench.pose, shot.bench.eye, shot.bench.z, OPAQUE, area);
-      renderer.render(bench.scene, this.camera);
-      bench.onPage(false);
-      const fade = this.onPage.uniforms['uBenchFade'];
-      if (fade) fade.value = shot.bench.fade;
-      this.paint(this.onPage, null);
+      this.drawBench(bench, shot, shot.bench, both ? 1 : passes);
     }
-    if (bench && !frame.returning) bench.release();
+    // a second layer cannot be added up in place, so it is drawn once
+    if (shot.barrel > 0) this.drawEye(shot, both ? 1 : passes);
+  }
 
-    if (shot.barrel <= 0) return;
-    const half = Math.hypot(size.x, size.y);
-    const reach = eye.r * this.ratio + eye.open * half + blur;
-    const cx = eye.x * this.ratio;
-    const cy = size.y - eye.y * this.ratio;
-    const x0 = Math.max(0, Math.floor(cx - reach));
-    const y0 = Math.max(0, Math.floor(cy - reach));
-    const x1 = Math.min(size.x, Math.ceil(cx + reach));
-    const y1 = Math.min(size.y, Math.ceil(cy + reach));
-    const area = this.rect.set(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-    this.eyeTarget.viewport.copy(area);
-    this.eyeTarget.scissor.copy(area);
-    this.eyeTarget.scissorTest = true;
-    renderer.setRenderTarget(this.eyeTarget);
-    renderer.setClearColor(0x0a0703, 1);
-    renderer.clear();
-    for (const level of this.levels) {
-      const fade = level.fade(frame);
-      if (fade <= 0.002) continue;
-      level.shared.uFade.value = fade;
-      level.shared.uTime.value = frame.time;
-      Engine.lamp(level, shot.lamp);
-      level.update?.(frame);
-      this.aim(level, shot.pose, eye, frame.z, shot.lens, area);
-      renderer.clearDepth();
-      renderer.render(level.scene, this.camera);
+  /**
+   * The kit on the page, in tiles, because the canvas is larger than the target. Moving or resting,
+   * its density is the same: only the number of samples per edge grows, so nothing pops when it stops.
+   */
+  private drawBench(
+    bench: KitLevel,
+    shot: Shot,
+    { pose, eye, z, lit, fade }: NonNullable<Shot['bench']>,
+    passes: number,
+  ): void {
+    const { size, page, css, onPage } = this;
+    const ratio = this.ratio * (passes > 1 ? 1 : this.effort);
+    const [wide, high] = [css.x * ratio, css.y * ratio];
+    bench.shared.uFade.value = 1;
+    bench.shared.uTime.value = shot.frame.time;
+    Engine.lamp(bench, shot.lamp);
+    bench.onPage(true);
+    bench.lightUp(lit);
+    const map = onPage.uniforms['uMap'];
+    const share = onPage.uniforms['uShare'];
+    if (share) share.value = fade / passes;
+    onPage.blendDst = passes > 1 ? OneFactor : OneMinusSrcAlphaFactor;
+    const area = this.rect;
+    for (let y = 0; y < high; y += size.y) {
+      for (let x = 0; x < wide; x += size.x) {
+        const [w, h] = [Math.min(size.x, wide - x), Math.min(size.y, high - y)];
+        for (let i = 0; i < passes; i++) {
+          const [jx, jy] = passes > 1 ? (JITTER[i] ?? [0, 0]) : [0, 0];
+          this.open(w, h, 0x000000, 0);
+          this.aim(bench, pose, eye, z, OPAQUE, ratio, area.set(x + jx, y + jy, w, h));
+          this.renderer.render(bench.scene, this.camera);
+          // canvas pixels to target pixels
+          const k = ratio / this.ratio;
+          map?.value.set(k, k, -x, -y);
+          this.paint(onPage, null, x / k, y / k, Math.min(page.x, w / k), Math.min(page.y, h / k));
+        }
+      }
     }
-    this.softTarget.viewport.copy(area);
-    this.softTarget.scissor.copy(area);
-    this.softTarget.scissorTest = true;
-    const blurring = this.focus.uniforms['uBlur'];
-    if (blurring) blurring.value = blur;
-    this.paint(this.focus, this.softTarget);
+    bench.onPage(false);
+  }
 
-    u['uCircle']?.value.set(eye.x * this.ratio, size.y - eye.y * this.ratio, eye.r * this.ratio, 0);
-    const set = (name: string, value: number): void => {
-      const uniform = u[name];
+  private drawEye(shot: Shot, passes: number): void {
+    const { css, size, page, composite } = this;
+    const { eye, frame } = shot;
+    const soft = Math.min(26, Math.max(9, eye.sr * 0.045));
+    const reach = eye.r + eye.open * Math.hypot(css.x, css.y) + soft;
+    const x0 = Math.max(0, eye.x - reach);
+    const x1 = Math.min(css.x, eye.x + reach);
+    const y0 = Math.max(0, css.y - eye.y - reach);
+    const y1 = Math.min(css.y, css.y - eye.y + reach);
+    // a small eyepiece gets the whole target to itself, so it is sharper than the full screen
+    const [w, h] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+    const full = Math.min(this.ratio, size.x / w, size.y / h);
+    const ratio = passes > 1 ? full : full * this.effort;
+    const blur = soft * ratio;
+    const area = this.rect;
+    const u = composite.uniforms;
+    const set = (name: string, value: number, of = u): void => {
+      const uniform = of[name];
       if (uniform) uniform.value = value;
     };
-    set('uOpen', eye.open);
+    set('uBlur', blur, this.focus.uniforms);
     set('uBlur', blur);
+    set('uOpen', eye.open);
     set('uBarrel', shot.barrel);
-    this.paint(this.composite, null);
+    set('uSpin', shot.spin);
+    set('uExpose', shot.exposure);
+    set('uFlash', shot.flash);
+    set('uShare', 1 / passes);
+    u['uLamp']?.value.copy(shot.lamp);
+    u['uCircle']?.value.set(
+      eye.x * this.ratio,
+      (css.y - eye.y) * this.ratio,
+      eye.r * this.ratio,
+      0,
+    );
+    composite.blendDst = passes > 1 ? OneFactor : OneMinusSrcAlphaFactor;
+    for (let i = 0; i < passes; i++) {
+      const [jx, jy] = passes > 1 ? (JITTER[i] ?? [0, 0]) : [0, 0];
+      this.open(w * ratio, h * ratio, 0x0a0703, 1);
+      area.set(x0 * ratio + jx, y0 * ratio + jy, this.fit.x, this.fit.y);
+      for (const level of this.levels) {
+        const fade = level.fade(frame);
+        if (fade <= 0.002) continue;
+        level.shared.uFade.value = fade;
+        level.shared.uTime.value = frame.time;
+        Engine.lamp(level, shot.lamp);
+        level.update?.(frame);
+        this.aim(level, shot.pose, eye, frame.z, shot.lens, ratio, area);
+        this.renderer.clearDepth();
+        this.renderer.render(level.scene, this.camera);
+      }
+      set('uTurn', i / passes, this.focus.uniforms);
+      this.softTarget.viewport.set(0, 0, this.fit.x, this.fit.y);
+      this.paint(this.focus, this.softTarget);
+      const k = ratio / this.ratio;
+      // stretched pictures are put back by their shift and add detail; one-to-one they simply average
+      const back = k < 0.98 ? 1 : 0;
+      u['uMap']?.value.set(k, k, jx * (1 - back) - area.x, jy * (1 - back) - area.y);
+      this.paint(composite, null, 0, 0, page.x, page.y);
+    }
+  }
+
+  /** Clears the corner of the shared target this draw will use. */
+  private open(width: number, height: number, colour: number, alpha: number): void {
+    const { eyeTarget, renderer, size, fit } = this;
+    fit.set(
+      Math.max(1, Math.min(size.x, Math.ceil(width))),
+      Math.max(1, Math.min(size.y, Math.ceil(height))),
+    );
+    eyeTarget.viewport.set(0, 0, fit.x, fit.y);
+    eyeTarget.scissor.set(0, 0, fit.x, fit.y);
+    eyeTarget.scissorTest = true;
+    renderer.setRenderTarget(eyeTarget);
+    renderer.setClearColor(colour, alpha);
+    renderer.clear();
   }
 
   /** One full-screen pass. */
-  private paint(material: RawShaderMaterial, target: WebGLRenderTarget | null): void {
+  private paint(
+    material: RawShaderMaterial,
+    target: WebGLRenderTarget | null,
+    x = 0,
+    y = 0,
+    width = 0,
+    height = 0,
+  ): void {
     this.quad.material = material;
     this.renderer.setRenderTarget(target);
+    if (!target) this.renderer.setViewport(x, y, width, height);
     this.renderer.render(this.screen, this.flat);
   }
 

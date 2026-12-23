@@ -21,6 +21,7 @@ export const en = {
     home: 'Reticle, to the wafer',
     soundOn: 'Sound on',
     soundOff: 'Sound off',
+    changed: 'The page is in English now',
   },
   stations: ['Wafer', 'Chip', 'Mesh', 'Waveguide', 'Crystal', 'Dev kit'],
   wafer: {
@@ -78,7 +79,7 @@ export const en = {
   },
   form: {
     title: 'Request the dev kit',
-    lead: 'Four lines. An engineer reads it, not a sales team.',
+    lead: 'Four lines. The engineer who builds the boards writes back.',
     demo: 'Demo.',
     demoText: 'Nothing is sent and no kit will ship.',
     name: 'Name',

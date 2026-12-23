@@ -1,9 +1,10 @@
 import {
-  CylinderGeometry,
   LatheGeometry,
   Mesh,
   PlaneGeometry,
   Scene,
+  Shape,
+  ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
@@ -12,13 +13,28 @@ import { makeShared, PLAIN_VERTEX, surface } from '../material';
 import { smooth } from '../../motion/curves';
 import type { Level } from '../types';
 
+/** 150 mm in units of 100 mm. */
+const RADIUS = 1.5;
+
 /** 10^-1 m. A 300 mm wafer on its chuck. One unit is 100 mm, the surface is at z = 0. */
 export function wafer(): Level {
   const scene = new Scene();
   const shared = makeShared();
 
+  // The outline itself is cut, notch and all, so the edge is smoothed like any other edge.
+  const outline = new Shape();
+  const NOTCH = 0.0135;
+  for (let i = 0; i <= 480; i++) {
+    const a = -Math.PI / 2 + NOTCH + ((Math.PI * 2 - NOTCH * 2) * i) / 480;
+    const [x, y] = [Math.cos(a) * RADIUS, Math.sin(a) * RADIUS];
+    if (i) outline.lineTo(x, y);
+    else outline.moveTo(x, y);
+  }
+  outline.lineTo(0.004, -RADIUS + 0.017);
+  outline.lineTo(-0.004, -RADIUS + 0.017);
+  outline.closePath();
   const face = new Mesh(
-    new PlaneGeometry(3.1, 3.1),
+    new ShapeGeometry(outline),
     surface({
       shared,
       vertex: PLAIN_VERTEX,
@@ -26,7 +42,6 @@ export function wafer(): Level {
       fragment: /* glsl */ `
 void main(){
   vec2 m=vP.xy*100.0; float r=length(m), aa=1.0/(uPixel*100.0);
-  if(r>148.6||length(m+vec2(0.0,150.6))<2.6) discard;
   vec3 V=normalize(cameraPosition-vP), L=normalize(uLamp*6.0-vP);
   vec2 pitch=vec2(27.0,21.0), id=floor(m/pitch+0.5), p=m-id*pitch;
   float whole=step(length(abs(id*pitch)+pitch*0.5),147.0);
@@ -40,7 +55,14 @@ void main(){
   vec3 colour=diffraction(V,L,g,2.6)+diffraction(V,normalize(vec3(0.62,-0.25,0.74)),g,0.7)*vec3(1.0,0.72,0.30);
   vec3 printed=mirror*mix(0.16,0.42,g.z)+colour*lines*(0.5+0.8*g.z);
   vec3 c=mix(mirror*0.72,printed,die*mix(0.62,1.0,whole));
-  c*=mix(0.55,1.0,smoothstep(148.6,147.2,r));
+  // an ink dot on one die that failed its test, put there by the prober
+  float ink=length((p-vec2(3.0,1.5))/vec2(1.0,0.94));
+  if(id.x==3.0&&id.y==-2.0) c=mix(c,vec3(0.004,0.004,0.005)+room(R,0.16)*0.012,smoothstep(2.6+1.0/aa,2.6,ink));
+  // the last millimetre and a half carries no print, then the edge rolls over
+  float bare=smoothstep(147.6-0.6/aa,147.6+0.6/aa,r), roll=clamp((r-148.5)/1.5,0.0,1.0);
+  vec3 N=normalize(vec3(m/max(r,1.0)*roll*1.5,1.0));
+  vec3 edge=room(reflect(-V,N),0.16)*vec3(0.60,0.61,0.64);
+  c=mix(c,mix(mirror,edge,smoothstep(0.0,0.25,roll)),bare);
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
     }),
@@ -50,14 +72,13 @@ void main(){
   // SEMI edge profile: the rim is rounded, not cut square
   const T = 0.00775;
   const profile = [
-    [1.486, 0],
-    [1.4945, -0.0012],
-    [1.5, -0.0036],
+    [1.5, -0.0004],
+    [1.501, -0.0036],
     [1.4945, -0.0064],
     [1.486, -T],
   ].map(([x, y]) => new Vector2(x, y));
   const rim = new Mesh(
-    new LatheGeometry(profile, 220),
+    new LatheGeometry(profile, 360),
     surface({
       shared,
       vertex: PLAIN_VERTEX,
@@ -65,7 +86,7 @@ void main(){
       fragment: /* glsl */ `
 void main(){
   vec3 V=normalize(cameraPosition-vP), N=normalize(vN); if(dot(N,V)<0.0) N=-N;
-  if(length(vP.xy+vec2(0.0,1.506))<0.026) discard;
+  if(abs(vP.x)<0.019&&vP.y<-1.4) discard;
   gl_FragColor=vec4(room(reflect(-V,N),0.22)*vec3(0.62,0.63,0.66),coc(vDepth));
 }`,
     }),
@@ -97,7 +118,21 @@ void main(){
   scene.add(chuck);
 
   // four edge grips
-  const grip = new CylinderGeometry(0.035, 0.045, 0.1, 28);
+  const grip = new LatheGeometry(
+    [
+      [0, 0.05],
+      [0.026, 0.05],
+      [0.034, 0.042],
+      [0.034, 0.026],
+      [0.027, 0.02],
+      [0.027, 0.004],
+      [0.036, -0.004],
+      [0.044, -0.05],
+    ]
+      .map(([x, y]) => new Vector2(x, y))
+      .reverse(),
+    40,
+  );
   const steel = surface({
     shared,
     vertex: PLAIN_VERTEX,

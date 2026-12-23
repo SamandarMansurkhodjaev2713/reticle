@@ -1,5 +1,4 @@
 import {
-  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   InstancedBufferAttribute,
@@ -15,12 +14,14 @@ import {
 import { CELL } from '../../state/optics';
 import { smooth } from '../../motion/curves';
 import { RAIL } from '../glsl';
+import { engraving } from '../engraving';
 import type { LightField } from '../light';
-import { makeShared, physical, PLAIN_VERTEX, surface } from '../material';
+import { makeShared, physical, PLAIN_VERTEX, surface, tapered } from '../material';
 import type { Level } from '../types';
 
 export const CX = 1.25;
 export const GY = 0.62;
+const JOKE = 'If you can read this, you are too close';
 const DC = 0.275;
 const DA = 0.1;
 const ease = (a: number, b: number, t: number): number => smooth(a, b, t);
@@ -181,15 +182,17 @@ void main(){
   idle.frustumCulled = false;
   scene.add(idle);
 
+  // Chip designers have always hidden a line in the spare corners of a die. This one is 4 um tall.
+  const text = { value: engraving([JOKE], 1024, 64) };
   const floor = new Mesh(
     new PlaneGeometry(160, 160),
     surface({
       shared,
-      uniforms,
+      uniforms: { ...uniforms, uText: text },
       vertex: PLAIN_VERTEX,
       chunks: [RAIL, light.chunk, clip],
       fragment: /* glsl */ `
-uniform float uWidth;
+uniform float uWidth; uniform sampler2D uText;
 void main(){
   if(gone(vP)) discard;
   vec3 V=normalize(cameraPosition-vP), R=reflect(-V,vec3(0,0,1)); vec2 p=vP.xy;
@@ -209,6 +212,9 @@ void main(){
     if(row==0.0){ vec2 e=waveAt(i,p.x); float h=uWidth*0.9; glow+=vec3(1.0,0.20,0.035)*dot(e,e)*h*h/(d*d+h*h); }
   }
   c*=mix(0.45,1.0,smoothstep(uWidth*0.4,uWidth*2.2,near));
+  vec2 at=(p-vec2(-2.38,-1.30))/vec2(1.32,0.0825);
+  if(at.x>0.0&&at.x<1.0&&at.y>0.0&&at.y<1.0)
+    c=mix(c,room(R,0.3)*vec3(0.62,0.46,0.20)+vec3(0.10,0.07,0.02),texture2D(uText,at).a);
   c+=glow*0.9;
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
@@ -243,9 +249,9 @@ void main(){
   bar.sort((a, b) => a[0] - b[0]);
   spots.sort((a, b) => a[0] - b[0]);
   const at = new Matrix4();
-  const heaters = new InstancedMesh(new BoxGeometry(0.22, 0.045, 0.012), heater, bar.length);
+  const heaters = new InstancedMesh(tapered(0.22, 0.045, 0.012, 0.004), heater, bar.length);
   bar.forEach(([x, y], i) => heaters.setMatrixAt(i, at.makeTranslation(x, y, 0.03)));
-  const posts = new InstancedMesh(new BoxGeometry(0.055, 0.1, 0.036), metal, spots.length);
+  const posts = new InstancedMesh(tapered(0.055, 0.1, 0.036, 0.007), metal, spots.length);
   spots.forEach(([x, y, z], i) => posts.setMatrixAt(i, at.makeTranslation(x, y, z + 0.018)));
   for (const m of [heaters, posts]) {
     m.frustumCulled = false;

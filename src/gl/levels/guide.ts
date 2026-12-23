@@ -16,7 +16,7 @@ const WIDE = 220;
 export function guide(light: LightField, cut: Vector3): Level {
   const scene = new Scene();
   const shared = makeShared();
-  const uniforms = { uPower: { value: 1 }, uDeep: { value: 0 } };
+  const uniforms = { uPower: { value: 1 }, uDeep: { value: 0 }, uGone: { value: 0 } };
 
   const geometry = new BufferGeometry();
   geometry.setAttribute(
@@ -52,7 +52,7 @@ export function guide(light: LightField, cut: Vector3): Level {
       vertex: PLAIN_VERTEX,
       chunks: [WALL],
       fragment: /* glsl */ `
-uniform float uPower,uDeep;
+uniform float uPower,uDeep,uGone;
 const float HW=0.225, H=0.22, BETA=9.53; // half width, height, 2 pi x 2.35 / 1.55 um
 float slab(float v,float h,float k,float g){ v=abs(v); return v<h?cos(k*v):cos(k*h)*exp(-g*(v-h)); }
 // fundamental mode of a 450 x 220 nm strip in glass, effective index method
@@ -88,13 +88,15 @@ void main(){
     if(!face&&n.z<0.5){ float e=0.004; n.x-=(wall(vec2(p.x+e,p.z)*1e3)-wall(vec2(p.x-e,p.z)*1e3))*0.001/(2.0*e)*sign(n.y); n=normalize(n); }
     float q=mode(p.yz)*wave(p.x)*uPower;
     c=cold(room(reflect(d,n),face?0.5:0.3))*(face?vec3(0.20,0.20,0.21):vec3(0.34,0.35,0.37));
+    // the etch leaves fine vertical curtains on the side walls, as straight as the resist above them
+    if(!face&&n.z<0.5) c*=0.72+0.56*noise(vec2(p.x*85.0,p.z*2.0));
     if(face){
       // a cleaved face is never flat: terraces a few planes high, finer the closer you look
-      float relief=0.0;
+      float relief=0.0, near=smoothstep(0.0018,0.0006,uPixel);
       for(float k=0.0;k<4.0;k++){
         float s=0.016/pow(3.4,k), see=smoothstep(uPixel*2.0,uPixel*9.0,s)*(1.0-smoothstep(0.10,0.45,s/(uPixel*700.0))*0.6);
         vec2 h=vec2(p.y*0.16+p.z*0.10,p.z)/s; float e=0.35;
-        relief+=see*(smoothstep(0.42,0.58,noise(h+vec2(e,e)+k*7.0))-smoothstep(0.42,0.58,noise(h+k*7.0)));
+        relief+=near*see*(smoothstep(0.42,0.58,noise(h+vec2(e,e)+k*7.0))-smoothstep(0.42,0.58,noise(h+k*7.0)));
       }
       c=(c+vec3(0.075,0.072,0.068)*smoothstep(0.02,0.004,uPixel))*clamp(1.0+relief*0.42,0.45,1.7);
       // (110) planes: the paired columns an electron microscope shows
@@ -111,6 +113,22 @@ void main(){
     c*=1.0-0.75*min(1.0,q)*(1.0-uDeep);
     c+=infrared(q)*(face?1.0-0.93*uDeep:0.8);
   }
+  // The floor the strip stands on: grown glass below, deposited glass above, and a seam between them.
+  if(d.z<0.0&&o.z>0.0){
+    float tf=-o.z/d.z;
+    if(tf<t){
+      vec3 p=o+d*tf; float off=max(abs(p.y)-HW,0.0);
+      float contact=smoothstep(0.0,0.16,off);
+      vec3 ground=cold(room(reflect(d,vec3(0,0,1)),0.35))*(0.085+0.035*noise(p.xy*7.0));
+      // the evanescent field reaches this far and is scattered by the seam
+      c=c*0.80+ground*mix(0.18,1.0,contact)+infrared(exp(-off*9.0)*wave(p.x)*uPower*0.34)*(1.0-uDeep);
+    }
+  }
+  if(front&&!base&&t>1e-5){
+    float line=smoothstep(uPixel*1.8,0.0,abs(o.z));
+    float curtain=0.90+0.20*noise(vec2(o.y*26.0,o.z*0.9));
+    c=c*(o.z<0.0?0.82:1.0)*curtain+vec3(0.11,0.12,0.14)*line*0.9*(1.0-uDeep);
+  }
   // Beer-Lambert: a whisper of grey in the oxide
   c*=exp(-path*vec3(0.020,0.022,0.030));
 
@@ -126,7 +144,8 @@ void main(){
   c=c*deep+sheen*(1.0-uDeep);
   if(front) c+=vec3(1.0,0.75,0.2)*smoothstep(uPixel*2.5,0.0,abs(o.z-${TOP.toFixed(1)}))*0.35*(1.0-uDeep);
   c*=smoothstep(120.0,20.0,length(vP));
-  gl_FragColor=vec4(c,coc(vDepth+t*max(dot(d,normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.0)));
+  // behind the atoms this layer is only a backdrop, so it goes out of focus before they arrive
+  gl_FragColor=vec4(c,mix(coc(vDepth+t*max(dot(d,normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.0)),1.0,uGone));
 }`,
     }),
   );
@@ -138,10 +157,11 @@ void main(){
     shared,
     unit: 1e-6,
     origin: cut,
-    fade: ({ z }) => smooth(-4.55, -5, z),
+    fade: ({ z }) => (z < -8.4 ? 0 : smooth(-4.55, -5, z)),
     update: ({ z }) => {
       const y = light.trace.outputs[light.brightest()] ?? 0;
       uniforms.uPower.value = y * y;
+      uniforms.uGone.value = smooth(-7.6, -8.25, z);
       uniforms.uDeep.value = smooth(-6.6, -7.9, z);
     },
   };

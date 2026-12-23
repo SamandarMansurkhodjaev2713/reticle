@@ -28,13 +28,13 @@ export const COLUMNS: readonly (readonly Interferometer[])[] = [
 
 /** Where things happen along one cell, as a share of its length. Geometry and shaders use the same numbers. */
 export const CELL = {
-  bend: [0.05, 0.19],
-  coupler1: [0.19, 0.3],
-  spread: [0.3, 0.42],
-  arm: [0.42, 0.58],
-  gather: [0.58, 0.7],
-  coupler2: [0.7, 0.81],
-  release: [0.81, 0.95],
+  bend: [0, 0.215],
+  coupler1: [0.215, 0.285],
+  spread: [0.285, 0.425],
+  arm: [0.425, 0.575],
+  gather: [0.575, 0.715],
+  coupler2: [0.715, 0.785],
+  release: [0.785, 1],
 } as const;
 
 const RAILS = [0, 1, 2, 3] as const;

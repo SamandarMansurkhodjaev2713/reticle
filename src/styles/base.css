@@ -287,6 +287,14 @@ html:not([data-page='home']) .top {
   letter-spacing: -0.04em;
   text-decoration: none;
 }
+.say {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 .pages {
   display: flex;
   gap: 28px;
@@ -392,6 +400,16 @@ html:not([data-page='home']) .top {
   }
   .pages {
     display: none;
+  }
+  /* on a wider phone there is room for the language, not for the document */
+  @media (min-width: 420px) {
+    .pages {
+      display: flex;
+      margin: 0;
+    }
+    .pages a:not(.lang) {
+      display: none;
+    }
   }
   html:not(.js) .pages {
     display: flex;

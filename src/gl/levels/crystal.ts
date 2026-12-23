@@ -16,6 +16,8 @@ import type { Level } from '../types';
 
 /** Silicon lattice constant, nm. */
 const A = 0.543;
+/** Where a dopant replaced one atom of the lattice. */
+const STRAY = new Vector3(0, -1.35, 0.9);
 const BASIS = [
   [0, 0, 0],
   [0, 2, 2],
@@ -29,7 +31,8 @@ const BASIS = [
 
 interface Atom {
   readonly p: Vector3;
-  readonly kind: 0 | 1 | 2;
+  /** Silicon, silicon in glass, oxygen, and a single phosphorus atom that has no business here. */
+  readonly kind: 0 | 1 | 2 | 3;
 }
 
 const random = (seed: number): (() => number) => {
@@ -129,7 +132,11 @@ export function crystal(cut: Vector3, rich: boolean): Level {
   const haze = oxide(0.4, REACH[0], REACH[1]).atoms.filter(
     ({ p }) => p.y > 4.4 || Math.abs(p.z) > 4.6,
   );
-  const atoms = [...near, ...kept, ...crust, ...haze];
+  const odd = near.reduce((best, a) =>
+    a.p.distanceTo(STRAY) < best.p.distanceTo(STRAY) ? a : best,
+  );
+  const atoms = [...near.filter((a) => a !== odd), ...kept, ...crust, ...haze];
+  atoms.push({ p: odd.p, kind: 3 });
 
   const position = new Float32Array(atoms.length * 3);
   const kind = new Float32Array(atoms.length);
@@ -141,7 +148,7 @@ export function crystal(cut: Vector3, rich: boolean): Level {
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('kind', new BufferAttribute(kind, 1));
   const shades = /* glsl */ `
-vec3 matter(float k){ return k<0.5?vec3(0.56,0.58,0.62):k<1.5?vec3(0.50,0.36,0.10):vec3(0.62,0.17,0.05); }`;
+vec3 matter(float k){ return k<0.5?vec3(0.56,0.58,0.62):k<1.5?vec3(0.50,0.36,0.10):k<2.5?vec3(0.62,0.17,0.05):vec3(0.72,0.30,0.02); }`;
   const uniforms = { uReach: { value: REACH[1] } };
   const spheres = new Points(
     geometry,
@@ -153,7 +160,7 @@ attribute float kind; uniform float uReach; varying float vKind;
 uniform float uPixel; uniform vec3 uLens;
 void main(){
   vKind=kind; vP=position; vN=vec3(0.0);
-  float r=kind<0.5?0.078:kind<1.5?0.070:0.052;
+  float r=kind<0.5?0.078:kind<1.5?0.070:kind<2.5?0.052:0.074;
   vec4 v=viewMatrix*vec4(position,1.0); vDepth=-v.z;
   gl_Position=projectionMatrix*v;
   // the crust ends in smaller and smaller atoms, not in a straight edge
@@ -205,7 +212,7 @@ void main(){
     grid.set(key, [...(grid.get(key) ?? []), p]);
   }
   const bonds = new InstancedMesh(
-    new CylinderGeometry(0.02, 0.02, 1, rich ? 7 : 5, 1, true),
+    new CylinderGeometry(0.02, 0.02, 1, rich ? 10 : 7, 1, true),
     surface({
       shared,
       vertex: PLAIN_VERTEX,

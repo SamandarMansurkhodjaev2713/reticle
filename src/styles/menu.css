@@ -10,7 +10,7 @@
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: var(--yellow);
+  background: none;
   color: var(--black);
   --size: 128svh;
   --mx: calc(var(--size) * -0.12);
@@ -22,6 +22,11 @@
 .menu:not([open]) {
   display: none;
 }
+.sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--yellow);
+}
 .wheel {
   position: absolute;
   left: var(--mx);
@@ -30,18 +35,51 @@
   height: var(--size);
   margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
   border-radius: 50%;
-  box-shadow: inset 0 0 0 calc(var(--size) * 0.0595) var(--black);
+  background: var(--black);
+  will-change: transform;
   touch-action: none;
   cursor: grab;
 }
 .wheel:active {
   cursor: grabbing;
 }
-.wheel .ring {
-  position: static;
+/* Through the glass: the section under the index, coming into focus. */
+.glass {
+  position: absolute;
+  inset: 5.95%;
+  overflow: hidden;
+  border-radius: 50%;
+}
+.glass img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  margin: 0;
+  object-fit: cover;
+  opacity: 0;
+  filter: blur(18px);
+  scale: 1.06;
+  transition:
+    opacity 0.3s,
+    filter 0.45s var(--snap),
+    scale 0.45s var(--snap);
+}
+.glass img.seen {
+  opacity: 1;
+  filter: none;
+  scale: 1;
+}
+.wheel::after {
+  content: '';
+  position: absolute;
+  inset: 5.95%;
+  border-radius: 50%;
+  box-shadow: inset 0 0 calc(var(--size) * 0.09) #000c;
+}
+.wheel .ring {
+  z-index: 1;
+  width: 100%;
+  height: 100%;
 }
 .stops a {
   position: absolute;
@@ -161,4 +199,32 @@
   .hint {
     display: none;
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass img {
+    filter: none;
+    scale: 1;
+    transition: none;
+  }
+}
+/* The photomask that passes over the page while the other language is exposed. */
+.mask {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  view-transition-name: photomask;
+}
+.mask i {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  background: linear-gradient(90deg, #fff 0 5px, #fff6 5px 9px, #0b0b0c 9px 12px, transparent 12px);
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-new(photomask) {
+  animation: none;
+  mix-blend-mode: normal;
 }

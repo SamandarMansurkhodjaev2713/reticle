@@ -1,4 +1,6 @@
 import {
+  BoxGeometry,
+  type BufferGeometry,
   ConstantAlphaFactor,
   CustomBlending,
   DoubleSide,
@@ -51,7 +53,7 @@ export interface Surface {
   bothSides?: boolean;
 }
 
-/** A hand-written surface. The fragment body sets `c` (linear colour) and may change `depth`. */
+/** A hand-written surface. Its `main` writes linear light and focus; squeezing for the resolve is added here. */
 export const surface = (s: Surface): ShaderMaterial =>
   dissolve(
     new ShaderMaterial({
@@ -60,7 +62,8 @@ export const surface = (s: Surface): ShaderMaterial =>
       vertexShader: `${(s.vertexChunks ?? []).join('\n')}\nvarying vec3 vP; varying vec3 vN; varying float vDepth;\n${s.vertex}`,
       fragmentShader: `${LENS}${ROOM}${INFRARED}${HASH}${(s.chunks ?? []).join('\n')}
 uniform float uTime,uPixel,uFade; varying vec3 vP; varying vec3 vN; varying float vDepth;
-${s.fragment}`,
+${s.fragment.replace('void main()', 'void paint()')}
+void main(){ paint(); gl_FragColor.rgb=press(gl_FragColor.rgb); }`,
     }),
     s.shared,
   );
@@ -90,7 +93,7 @@ export function physical(
       .replace('#include <common>', `#include <common>\n${LENS}`)
       .replace(
         '#include <dithering_fragment>',
-        '#include <dithering_fragment>\ngl_FragColor.a = coc(vViewPosition.z);',
+        '#include <dithering_fragment>\ngl_FragColor = vec4(press(gl_FragColor.rgb), coc(vViewPosition.z));',
       )
       // With a baked light map the room's diffuse light is already in the bake.
       .replace(
@@ -102,4 +105,22 @@ radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
       );
   };
   return material;
+}
+
+/** Printed metal is etched from above, so its walls lean in. The slope is what catches the light. */
+export function tapered(
+  width: number,
+  depth: number,
+  height: number,
+  lean: number,
+): BufferGeometry {
+  const box = new BoxGeometry(width, depth, height).toNonIndexed();
+  const position = box.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    if (position.getZ(i) < 0) continue;
+    const [x, y] = [position.getX(i), position.getY(i)];
+    position.setXY(i, x - Math.sign(x) * lean, y - Math.sign(y) * lean);
+  }
+  box.computeVertexNormals();
+  return box;
 }
