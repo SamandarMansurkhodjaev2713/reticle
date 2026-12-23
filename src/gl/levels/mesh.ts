@@ -1,0 +1,275 @@
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  PlaneGeometry,
+  Scene,
+  type Texture,
+  Vector3,
+} from 'three';
+import { CELL } from '../../state/optics';
+import { smooth } from '../../motion/curves';
+import { RAIL } from '../glsl';
+import type { LightField } from '../light';
+import { makeShared, physical, PLAIN_VERTEX, surface } from '../material';
+import type { Level } from '../types';
+
+export const CX = 1.25;
+export const GY = 0.62;
+const DC = 0.275;
+const DA = 0.1;
+const ease = (a: number, b: number, t: number): number => smooth(a, b, t);
+
+/** The bends of one rail, identical to the GLSL version in glsl.ts. */
+function bend(t: number): number {
+  let a = ease(...CELL.bend, t) * DC;
+  a += (DA - a) * ease(...CELL.spread, t);
+  a += (DC - a) * ease(...CELL.gather, t);
+  return a * (1 - ease(...CELL.release, t));
+}
+const partner = (k: number, i: number): number => {
+  if (k % 2 === 0) return i % 2 === 0 ? -1 : 1;
+  return i === 1 ? -1 : i === 2 ? 1 : 0;
+};
+export const railY = (x: number, i: number): number => {
+  const base = (1.5 - i) * GY;
+  const s = x / CX + 2;
+  if (s < 0 || s > 4) return base;
+  const k = Math.min(3, Math.floor(s));
+  return base + partner(k, i) * bend(s - k);
+};
+
+/** Sweeps the strip along four rails. Width and height stay in the shader, so they can follow the zoom. */
+function sweep(from: number, to: number, step: number, tail: number): BufferGeometry {
+  const xs: number[] = [];
+  if (tail) xs.push(from - tail);
+  for (let x = from; x <= to + 1e-6; x += step) xs.push(Math.min(x, to));
+  if (tail) xs.push(to + tail);
+  const centre: number[] = [];
+  const frame: number[] = [];
+  const face: number[] = [];
+  const index: number[] = [];
+  // left wall, top, right wall: side, lift, normal towards the side, normal up
+  const ring = [
+    [-1, 0, -1, 0],
+    [-1, 1, -1, 0],
+    [-1, 1, 0, 1],
+    [1, 1, 0, 1],
+    [1, 1, 1, 0],
+    [1, 0, 1, 0],
+  ] as const;
+  for (let rail = 0; rail < 4; rail++) {
+    xs.forEach((x, n) => {
+      const slope = (railY(x + 0.004, rail) - railY(x - 0.004, rail)) / 0.008;
+      const l = Math.hypot(1, slope);
+      for (const [side, lift, across, up] of ring) {
+        centre.push(x, railY(x, rail), rail);
+        frame.push(-slope / l, 1 / l, side, lift);
+        face.push(across, up);
+      }
+      if (n === 0) return;
+      const b = centre.length / 3 - 6;
+      const a = b - 6;
+      for (const q of [0, 2, 4]) index.push(a + q, b + q, a + q + 1, a + q + 1, b + q, b + q + 1);
+    });
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(centre), 3));
+  g.setAttribute('frame', new BufferAttribute(new Float32Array(frame), 4));
+  g.setAttribute('face', new BufferAttribute(new Float32Array(face), 2));
+  g.setIndex(index);
+  return g;
+}
+
+const STRIP_VERTEX = /* glsl */ `
+attribute vec4 frame; attribute vec2 face;
+#ifdef TILED
+attribute vec2 shift;
+#endif
+uniform float uWidth; varying vec2 vAlong; varying float vLift;
+void main(){
+  vec3 p=vec3(position.xy+frame.xy*frame.z*uWidth*0.5,frame.w*uWidth*0.489+0.0005);
+  vAlong=vec2(position.x,position.z); vLift=frame.w;
+  #ifdef TILED
+  p.xy+=shift;
+  #endif
+  vN=vec3(frame.xy*face.x,face.y); vP=p;
+  vec4 v=viewMatrix*vec4(p,1.0); vDepth=-v.z; gl_Position=projectionMatrix*v;
+}`;
+
+export interface MeshLevel extends Level {
+  /** The rail the camera will dive into. */
+  follow(rail: number): void;
+  /** Where that dive starts, in metres. */
+  readonly cut: Vector3;
+}
+
+/** 10^-4 m. Six interferometers on four rails, with their idle neighbours around. One unit is 100 um. */
+export function mesh(light: LightField, room: Texture, rich: boolean): MeshLevel {
+  const scene = new Scene();
+  const shared = makeShared();
+  scene.environment = room;
+  const cut = new Vector3(2 * CX * 1e-4 + 30e-6, 1.5 * GY * 1e-4, 0);
+  const uniforms = {
+    ...light.uniforms,
+    uWidth: { value: 0.045 },
+    uCut: { value: 100 },
+    uCutY: { value: 0 },
+  };
+  const clip = 'uniform float uCut,uCutY; bool gone(vec3 p){ return p.x>uCut; }\n';
+
+  const strip = (lit: boolean) => {
+    const material = surface({
+      shared,
+      uniforms,
+      vertex: STRIP_VERTEX,
+      chunks: [light.chunk, clip],
+      fragment: /* glsl */ `
+varying vec2 vAlong; varying float vLift; uniform float uWidth;
+void main(){
+  if(gone(vP)) discard;
+  vec3 V=normalize(cameraPosition-vP), N=normalize(vN);
+  vec3 R=reflect(-V,N); R.z=abs(R.z);
+  float f=0.30+0.7*pow(1.0-max(dot(N,V),0.0),5.0);
+  // silicon is a cold blue-grey metal to look at; only its brightest highlight keeps the room's yellow
+  vec3 seen=room(R,0.22);
+  vec3 c=(cold(seen)*vec3(0.40,0.47,0.56)+max(seen-1.1,0.0)*0.30)*f*mix(0.30,1.0,vLift);
+  ${
+    lit
+      ? /* glsl */ `
+  vec2 e=waveAt(vAlong.y,vAlong.x);
+  float q=dot(e,e);
+  // crests travel with the light; a rail whose sign has flipped runs half a step behind
+  float turn=vAlong.x*14.0-uTime*3.2;
+  float field=e.x*cos(turn)-e.y*sin(turn);
+  // the beam is unbroken: brightness is |E|^2, and the phase shows as its colour sliding from ember to white
+  float phase=0.5+0.5*field/max(sqrt(q),1e-3);
+  float swell=0.86+0.14*sin(vAlong.x*2.4-uTime*2.6);
+  c*=1.0-0.8*min(1.0,q);
+  c+=mix(vec3(1.0,0.17,0.02)*3.0,vec3(1.0,0.56,0.24)*3.9,smoothstep(0.0,1.0,phase))*q*swell*mix(0.55,1.0,vLift);`
+      : ''
+  }
+  gl_FragColor=vec4(c,coc(vDepth));
+}`,
+    });
+    if (!lit) material.defines = { TILED: '' };
+    return material;
+  };
+
+  const demo = new Mesh(sweep(-2 * CX, 2 * CX, CX / 72, 40), strip(true));
+  demo.frustumCulled = false;
+  scene.add(demo);
+
+  // Neighbours: the same block repeated. Those on the demo's own rows are left out; its rails run through.
+  const tile = sweep(-2 * CX, 2 * CX, CX / (rich ? 40 : 26), 0);
+  const tiles = new InstancedBufferGeometry();
+  tiles.index = tile.index;
+  tiles.attributes = { ...tile.attributes };
+  const shifts: number[] = [];
+  const [nx, ny] = rich ? [4, 8] : [2, 4];
+  for (let j = -ny; j <= ny; j++) {
+    for (let i = -nx; i <= nx; i++) if (j !== 0) shifts.push(i * 4 * CX, j * 4 * GY);
+  }
+  tiles.setAttribute('shift', new InstancedBufferAttribute(new Float32Array(shifts), 2));
+  tiles.instanceCount = shifts.length / 2;
+  const idle = new Mesh(tiles, strip(false));
+  idle.frustumCulled = false;
+  scene.add(idle);
+
+  const floor = new Mesh(
+    new PlaneGeometry(160, 160),
+    surface({
+      shared,
+      uniforms,
+      vertex: PLAIN_VERTEX,
+      chunks: [RAIL, light.chunk, clip],
+      fragment: /* glsl */ `
+uniform float uWidth;
+void main(){
+  if(gone(vP)) discard;
+  vec3 V=normalize(cameraPosition-vP), R=reflect(-V,vec3(0,0,1)); vec2 p=vP.xy;
+  // oxide over silicon: colour comes from the delay between its two faces
+  float t=2.02+0.13*noise(p*0.22)+0.03*noise(p*0.9);
+  vec3 film=0.5+0.5*cos(6.2832*2.0*1.45*t*sqrt(1.0-(1.0-V.z*V.z)/2.1)/vec3(0.610,0.550,0.465));
+  vec3 seen=room(R,0.42);
+  // cold silicon under clear glass: the film decides the tint, the room only its brightness
+  vec3 c=cold(seen)*mix(vec3(0.058,0.074,0.098),film*film*vec3(0.085,0.090,0.125),0.40);
+  // the ceiling itself, mirrored in the glass towards the far edge
+  c+=seen*(0.016+0.16*pow(1.0-V.z,3.0));
+  // shade beside each strip, and light the walls really scatter: |E|^2 falling with distance
+  float row=floor(p.y/(4.0*GY)+0.5); vec2 q=vec2(row==0.0?p.x:mod(p.x+2.0*CX,4.0*CX)-2.0*CX,p.y-row*4.0*GY);
+  float near=9.0; vec3 glow=vec3(0.0);
+  for(float i=0.0;i<4.0;i++){
+    float d=abs(q.y-railY(q.x,i)); near=min(near,d);
+    if(row==0.0){ vec2 e=waveAt(i,p.x); float h=uWidth*0.9; glow+=vec3(1.0,0.20,0.035)*dot(e,e)*h*h/(d*d+h*h); }
+  }
+  c*=mix(0.45,1.0,smoothstep(uWidth*0.4,uWidth*2.2,near));
+  c+=glow*0.9;
+  gl_FragColor=vec4(c,coc(vDepth));
+}`,
+    }),
+  );
+  scene.add(floor);
+
+  // Heaters: titanium nitride over one arm of each interferometer, wired to pads between the rails
+  const metal = physical(shared, { color: 0xd8a040, metalness: 1, roughness: 0.3 });
+  const heater = physical(shared, { color: 0xb98a3c, metalness: 1, roughness: 0.4 });
+  const spots: [number, number, number][] = [];
+  const bar: [number, number][] = [];
+  for (let j = -ny; j <= ny; j++) {
+    for (let i = -nx; i <= nx; i++) {
+      if (j === 0 && i !== 0) continue;
+      for (const [k, rail] of [
+        [0, 0],
+        [0, 2],
+        [1, 1],
+        [2, 0],
+        [2, 2],
+        [3, 1],
+      ] as const) {
+        const x = (k - 1.5) * CX + i * 4 * CX;
+        const y = (1.5 - rail) * GY - GY / 2 + j * 4 * GY;
+        bar.push([x, y]);
+        spots.push([x - 0.13, y, 0], [x + 0.13, y, 0]);
+      }
+    }
+  }
+  // Sorted along the light, so the saw cut can drop everything past it by shortening the count.
+  bar.sort((a, b) => a[0] - b[0]);
+  spots.sort((a, b) => a[0] - b[0]);
+  const at = new Matrix4();
+  const heaters = new InstancedMesh(new BoxGeometry(0.22, 0.045, 0.012), heater, bar.length);
+  bar.forEach(([x, y], i) => heaters.setMatrixAt(i, at.makeTranslation(x, y, 0.03)));
+  const posts = new InstancedMesh(new BoxGeometry(0.055, 0.1, 0.036), metal, spots.length);
+  spots.forEach(([x, y, z], i) => posts.setMatrixAt(i, at.makeTranslation(x, y, z + 0.018)));
+  for (const m of [heaters, posts]) {
+    m.frustumCulled = false;
+    scene.add(m);
+  }
+  return {
+    scene,
+    shared,
+    unit: 1e-4,
+    origin: new Vector3(),
+    cut,
+    follow: (rail) => {
+      cut.y = (1.5 - rail) * GY * 1e-4;
+    },
+    fade: ({ z }) => smooth(-2.85, -3.25, z) * smooth(-5.75, -5.35, z),
+    update: ({ z }) => {
+      // The strip is 450 nm wide. Far out that is under a pixel, so it is drawn wider until the zoom catches up.
+      uniforms.uWidth.value = Math.max(0.0045, 0.011 * 4 * 10 ** (z + 4));
+      // The die is sawn through at the cut so the end of the waveguide can be seen.
+      const open = smooth(-4.35, -4.95, z);
+      uniforms.uCut.value = open > 0 ? cut.x * 1e4 + (1 - open) * 9 : 100;
+      const edge = uniforms.uCut.value - 0.2;
+      heaters.count = bar.filter(([x]) => x < edge).length;
+      posts.count = spots.filter(([x]) => x < edge).length;
+    },
+  };
+}

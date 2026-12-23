@@ -1,0 +1,89 @@
+import { clamp, mix, smooth } from '../motion/curves';
+
+export const STATIONS = [
+  { id: 'wafer', power: -1, z: -1.03 },
+  { id: 'chip', power: -2, z: -2.02 },
+  { id: 'mesh', power: -4, z: -4 },
+  { id: 'waveguide', power: -6, z: -6.22 },
+  { id: 'crystal', power: -9, z: -8.93 },
+  { id: 'kit', power: 0, z: -0.8 },
+] as const;
+export type StationId = (typeof STATIONS)[number]['id'];
+export const LAST = STATIONS.length - 1;
+
+/** On the way out: when the eyepiece starts to close over the chip on the bench. */
+export const CLOSING = 0.66;
+const OUT = -1.55;
+
+/**
+ * Scale at journey position u. Between stations the zoom speed is constant in log scale,
+ * with short ramps at both ends, so ten times closer always takes the same scroll.
+ */
+export function scaleAt(u: number): number {
+  const i = Math.min(LAST - 1, Math.floor(u));
+  const f = clamp(u - i);
+  const from = STATIONS[i]?.z ?? 0;
+  const to = STATIONS[i + 1]?.z ?? 0;
+  if (i < LAST - 1) return mix(from, to, glide(f, 0.18));
+  if (f < CLOSING) return mix(from, OUT, glide(f / CLOSING, 0.2));
+  return mix(OUT, to, smooth(CLOSING, 1, f));
+}
+
+/** Constant speed with parabolic ramps of length r at each end. */
+export function glide(t: number, r: number): number {
+  const v = 1 / (1 - r);
+  if (t < r) return (v * t * t) / (2 * r);
+  if (t > 1 - r) return 1 - (v * (1 - t) ** 2) / (2 * r);
+  return v * (t - r / 2);
+}
+
+/** Shares of a screen spent travelling past and ahead of the edge between two sections. */
+const TRAVEL = [0.15, 1.35] as const;
+
+export interface Band {
+  readonly top: number;
+  readonly height: number;
+}
+
+/** Scroll position to journey position. Each section holds its station, then travels to the next. */
+export function journeyAt(y: number, view: number, bands: readonly Band[]): number {
+  for (let i = 0; i < bands.length; i++) {
+    const band = bands[i];
+    const next = bands[i + 1];
+    if (!band) break;
+    if (!next) return i;
+    const leave = next.top - view * TRAVEL[1];
+    const arrive = next.top + view * TRAVEL[0];
+    if (y < leave) return i;
+    if (y < arrive) return i + (y - leave) / (arrive - leave);
+  }
+  return bands.length - 1;
+}
+/** Scroll position that shows station i at rest. */
+export function restAt(i: number, view: number, bands: readonly Band[]): number {
+  const band = bands[i];
+  if (!band || i === 0) return 0;
+  return band.top + view * (TRAVEL[0] + 0.12);
+}
+
+/** Inverse of journeyAt: the scroll offset where the journey is at u. */
+export function scrollAt(u: number, view: number, bands: readonly Band[]): number {
+  const i = Math.min(LAST - 1, Math.floor(u));
+  const next = bands[i + 1];
+  if (!next) return 0;
+  const leave = next.top - view * TRAVEL[1];
+  const arrive = next.top + view * TRAVEL[0];
+  return mix(leave, arrive, clamp(u - i));
+}
+
+/** Journey position on the way down where the scale is z, for pinching. */
+export function journeyForScale(z: number): number {
+  let lo = 0;
+  let hi = LAST - 1;
+  for (let n = 0; n < 32; n++) {
+    const mid = (lo + hi) / 2;
+    if (scaleAt(mid) > z) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+}

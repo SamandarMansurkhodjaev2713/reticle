@@ -1,0 +1,148 @@
+import { BufferGeometry, Float32BufferAttribute, Mesh, Scene, Vector3 } from 'three';
+import { smooth } from '../../motion/curves';
+import { WALL } from '../glsl';
+import type { LightField } from '../light';
+import { makeShared, PLAIN_VERTEX, surface } from '../material';
+import type { Level } from '../types';
+
+const TOP = 2.1;
+const WIDE = 220;
+
+/**
+ * 10^-6 m. The die sawn across one waveguide. One unit is 1 um, the cut is the plane x = 0.
+ * Only two faces of the block are geometry. Behind them the shader follows each ray through the glass
+ * to the silicon strip and adds up the field it passes, so the haze round the strip is the mode itself.
+ */
+export function guide(light: LightField, cut: Vector3): Level {
+  const scene = new Scene();
+  const shared = makeShared();
+  const uniforms = { uPower: { value: 1 }, uDeep: { value: 0 } };
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new Float32BufferAttribute(
+      [
+        [0, -WIDE, -WIDE],
+        [0, WIDE, -WIDE],
+        [0, WIDE, TOP],
+        [0, -WIDE, TOP],
+        [0, -WIDE, TOP],
+        [0, WIDE, TOP],
+        [-WIDE * 2, WIDE, TOP],
+        [-WIDE * 2, -WIDE, TOP],
+      ].flat(),
+      3,
+    ),
+  );
+  geometry.setAttribute(
+    'normal',
+    new Float32BufferAttribute(
+      [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1],
+      3,
+    ),
+  );
+  geometry.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+
+  const block = new Mesh(
+    geometry,
+    surface({
+      shared,
+      uniforms,
+      vertex: PLAIN_VERTEX,
+      chunks: [WALL],
+      fragment: /* glsl */ `
+uniform float uPower,uDeep;
+const float HW=0.225, H=0.22, BETA=9.53; // half width, height, 2 pi x 2.35 / 1.55 um
+float slab(float v,float h,float k,float g){ v=abs(v); return v<h?cos(k*v):cos(k*h)*exp(-g*(v-h)); }
+// fundamental mode of a 450 x 220 nm strip in glass, effective index method
+float mode(vec2 yz){ float e=slab(yz.x,HW,5.0,6.6)*slab(yz.y-0.11,0.11,5.6,9.2); return e*e; }
+float wave(float x){ float c=cos(BETA*x-uTime*2.2); return 0.30+0.70*c*c; }
+float side(vec3 p){ return HW+wall(vec2(p.x,p.z-0.11)*1000.0)*0.001; }
+
+void main(){
+  vec3 V=normalize(cameraPosition-vP), d=-V, o=vP, N=normalize(vN);
+  bool front=vN.x>0.5;
+  // glass: what its polished face reflects
+  float fresnel=0.035+0.965*pow(1.0-max(dot(N,V),0.0),5.0);
+  vec3 sheen=room(reflect(-V,N),front?0.10:0.05)*fresnel*(front?0.5:1.0);
+  float t=1e4; vec3 c=vec3(0.0); float path=0.0;
+
+  // silicon under the oxide
+  float tb=d.z<0.0?(-2.0-o.z)/d.z:1e4;
+  bool base=front&&o.z<-2.0; if(base) tb=0.0;
+  if(tb<t&&tb>=0.0){ t=tb; vec3 p=o+d*t; vec3 n=base?N:vec3(0,0,1);
+    vec3 seen=room(reflect(d,n),base?0.45:0.25), m=mix(cold(seen),seen,0.15);
+    if(base) m+=vec3(0.085,0.092,0.105);
+    float saw=base?0.75+0.25*noise(vec2(p.y*2.0,p.z*34.0)):1.0;
+    c=m*(base?vec3(0.44,0.50,0.60)*saw:vec3(0.050,0.060,0.080)); path=t; }
+
+  // the strip itself: a box with a rough pair of walls, open at the cut
+  float w=front?side(vec3(0.0,0.0,o.z)):HW;
+  vec3 inv=1.0/d, a=(vec3(-1e3,-w,0.0)-o)*inv, b=(vec3(0.0,w,H)-o)*inv;
+  vec3 lo=min(a,b), hi=max(a,b); float t0=max(max(lo.x,lo.y),max(lo.z,0.0)), t1=min(hi.x,min(hi.y,hi.z));
+  if(t1>t0&&t0<t){
+    t=t0; vec3 p=o+d*t; path=t;
+    bool face=front&&t0<=1e-5;
+    vec3 n=face?vec3(1,0,0):(lo.z>lo.y&&lo.z>lo.x?vec3(0,0,1):vec3(0,-sign(d.y),0));
+    if(!face&&n.z<0.5){ float e=0.004; n.x-=(wall(vec2(p.x+e,p.z)*1e3)-wall(vec2(p.x-e,p.z)*1e3))*0.001/(2.0*e)*sign(n.y); n=normalize(n); }
+    float q=mode(p.yz)*wave(p.x)*uPower;
+    c=cold(room(reflect(d,n),face?0.5:0.3))*(face?vec3(0.20,0.20,0.21):vec3(0.34,0.35,0.37));
+    if(face){
+      // a cleaved face is never flat: terraces a few planes high, finer the closer you look
+      float relief=0.0;
+      for(float k=0.0;k<4.0;k++){
+        float s=0.016/pow(3.4,k), see=smoothstep(uPixel*2.0,uPixel*9.0,s)*(1.0-smoothstep(0.10,0.45,s/(uPixel*700.0))*0.6);
+        vec2 h=vec2(p.y*0.16+p.z*0.10,p.z)/s; float e=0.35;
+        relief+=see*(smoothstep(0.42,0.58,noise(h+vec2(e,e)+k*7.0))-smoothstep(0.42,0.58,noise(h+k*7.0)));
+      }
+      c=(c+vec3(0.075,0.072,0.068)*smoothstep(0.02,0.004,uPixel))*clamp(1.0+relief*0.42,0.45,1.7);
+      // (110) planes: the paired columns an electron microscope shows
+      vec2 s=vec2(p.y-HW,p.z-0.11)*1000.0; float px=uPixel*1000.0, see=smoothstep(0.10,0.03,px);
+      if(see>0.0){
+        vec2 cell=vec2(0.384,0.543), u=mod(s,cell), v=mod(s+cell*0.5,cell);
+        float r=1.0; u=min(u,cell-u);
+        r=min(r,length(vec2(u.x,min(abs(mod(s.y,cell.y)-0.068),cell.y-abs(mod(s.y,cell.y)-0.068)))-vec2(0,0.068)));
+        v=vec2(min(v.x,cell.x-v.x),abs(abs(v.y-cell.y*0.5)*0.0+min(abs(v.y-0.068),cell.y-abs(v.y-0.068))));
+        r=min(r,length(v-vec2(0,0.068)));
+        c*=mix(1.0,0.45+1.7*smoothstep(0.085,0.03,r),see);
+      }
+    }
+    c*=1.0-0.75*min(1.0,q)*(1.0-uDeep);
+    c+=infrared(q)*(face?1.0-0.93*uDeep:0.8);
+  }
+  // Beer-Lambert: a whisper of grey in the oxide
+  c*=exp(-path*vec3(0.020,0.022,0.030));
+
+  // walk the ray past the strip and collect the evanescent field
+  vec2 oy=o.yz-vec2(0.0,0.11), dy=d.yz; float dl=max(dot(dy,dy),1e-5);
+  float tc=clamp(-dot(oy,dy)/dl,0.0,60.0), span=1.1/sqrt(dl);
+  float s0=max(0.0,tc-span), s1=min(t,tc+span), haze=0.0;
+  if(s1>s0){ float st=(s1-s0)/26.0, j=hash(gl_FragCoord.xy);
+    for(int i=0;i<26;i++){ vec3 p=o+d*(s0+(float(i)+j)*st); haze+=mode(p.yz)*wave(p.x)*st; } }
+  float deep=1.0-uDeep*0.25;
+  c+=infrared(min(haze*uPower*1.3,1.4))*0.8*mix(1.0,0.10,uDeep);
+  if(front&&!base&&t>1e-5) c+=infrared(mode(o.yz)*wave(0.0)*uPower)*0.30*(1.0-0.8*uDeep);
+  c=c*deep+sheen*(1.0-uDeep);
+  if(front) c+=vec3(1.0,0.75,0.2)*smoothstep(uPixel*2.5,0.0,abs(o.z-${TOP.toFixed(1)}))*0.35*(1.0-uDeep);
+  c*=smoothstep(120.0,20.0,length(vP));
+  gl_FragColor=vec4(c,coc(vDepth+t*max(dot(d,normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.0)));
+}`,
+    }),
+  );
+  block.frustumCulled = false;
+  scene.add(block);
+
+  return {
+    scene,
+    shared,
+    unit: 1e-6,
+    origin: cut,
+    fade: ({ z }) => smooth(-4.55, -5, z),
+    update: ({ z }) => {
+      const y = light.trace.outputs[light.brightest()] ?? 0;
+      uniforms.uPower.value = y * y;
+      uniforms.uDeep.value = smooth(-6.6, -7.9, z);
+    },
+  };
+}

@@ -1,0 +1,188 @@
+import { Vector2, Vector3 } from 'three';
+import { clamp, mix, smooth } from '../motion/curves';
+import { CLOSING, LAST, scaleAt } from '../state/journey';
+import { type Layout, layouts, round, type View } from '../state/layouts';
+import { WALL_POINT } from './levels/crystal';
+import type { EyeLayout, Lens, Pose, Shot } from './types';
+
+type Key = readonly [z: number, azimuth: number, elevation: number];
+
+/** Where the camera stands at each scale, radians. It swings low beside the cut to look into the waveguide. */
+const DIVE: readonly Key[] = [
+  [-1.03, 0.16, 0.98],
+  [-2.02, -0.36, 0.8],
+  [-3.1, -0.1, 0.9],
+  [-4, 0, 0.74],
+  [-4.7, 0.42, 0.72],
+  [-5.5, 0.98, 0.44],
+  [-6.22, 1.04, 0.36],
+  [-7.6, 1.26, 0.26],
+  [-8.93, 1.4, 0.17],
+];
+export const BENCH_POSE = { azimuth: 0.62, elevation: 0.66 } as const;
+
+/** The eight fibre ends, metres from the die. */
+const PORTS = {
+  target: new Vector3(-0.236, 0.004, -0.026),
+  azimuth: -1.02,
+  elevation: 0.36,
+  z: -1.06,
+} as const;
+
+function dive(z: number): readonly [number, number] {
+  const n = DIVE.length;
+  let i = DIVE.findIndex((k) => z >= k[0]);
+  if (i < 0) i = n - 1;
+  i = Math.max(1, i);
+  const at = (k: number): Key => DIVE[clamp(k, 0, n - 1)] ?? [0, 0, 0];
+  const [p0, p1, p2, p3] = [at(i - 2), at(i - 1), at(i), at(i + 1)];
+  const t = clamp((z - p1[0]) / (p2[0] - p1[0]));
+  // cubic Hermite with slopes taken in scale, so uneven keys do not make the camera lurch
+  const value = (c: 1 | 2): number => {
+    const slope = (a: Key, b: Key): number => (a[0] === b[0] ? 0 : (b[c] - a[c]) / (b[0] - a[0]));
+    const h = p2[0] - p1[0];
+    const m1 = slope(p0, p2) * h;
+    const m2 = slope(p1, p3) * h;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (
+      (2 * t3 - 3 * t2 + 1) * p1[c] +
+      (t3 - 2 * t2 + t) * m1 +
+      (3 * t2 - 2 * t3) * p2[c] +
+      (t3 - t2) * m2
+    );
+  };
+  return [value(1), value(2)];
+}
+
+const target = new Vector3();
+const FULL = 10 ** -4;
+/** The camera drifts from the middle of the mesh to the cut, and from the strip's core to its wall. */
+function lookAt(z: number, cut: Vector3): Vector3 {
+  const far = Math.min(1, 10 ** z / FULL) * (1 - smooth(-4.05, -5.1, z));
+  target.copy(cut).multiplyScalar(1 - far);
+  const core = WALL_POINT.z;
+  target.z += core * smooth(-4.6, -5.6, z);
+  const wallward = 1 - Math.min(1, 10 ** z / 10 ** -6.22) * (1 - smooth(-6.3, -7.4, z));
+  target.y += WALL_POINT.y * wallward;
+  return target.clone();
+}
+
+export interface Moment {
+  readonly u: number;
+  readonly time: number;
+  /** Lamp and head position, -1 to 1. */
+  readonly pointer: Vector2;
+  /** Intro and section changes shift focus: 0 is sharp. */
+  readonly defocus: number;
+  readonly pan: Vector2;
+  /** How far the visitor turned the kit, radians. */
+  readonly turn: Vector2;
+  /** How far the page has moved on past the kit, 0 to 1. */
+  readonly past: number;
+  /** Fibres carrying light, 0 to 8. */
+  readonly lit: number;
+}
+
+export function compose(view: View, m: Moment, cut: Vector3): Shot {
+  const { u } = m;
+  const i = Math.min(LAST - 1, Math.floor(u));
+  const f = u - i;
+  const returning = u > LAST - 1;
+  const z = scaleAt(u);
+  const all = layouts(view);
+  const from = all[i] ?? round(0, 0, 1);
+  const to = all[i + 1] ?? from;
+  const home = all[LAST] ?? to;
+
+  const back = returning ? smooth(-3.2, -0.95, z) : 0;
+  const [az, el] = dive(returning ? Math.min(z, -1.9) : z);
+  // On a phone the mesh stands upright: light climbs from the thumb to the top of the screen.
+  const upright = view.phone ? smooth(-2.6, -3.7, z) * (1 - smooth(-4.4, -5.6, z)) : 0;
+  const sway = view.phone ? 0.05 : 0.09;
+  // Beside the form the camera comes round to the fibre ends, close enough to see which are lit.
+  const near = view.phone ? 0 : smooth(0, 1, m.past);
+  const benchPose: Pose = {
+    target: PORTS.target.clone().multiplyScalar(near),
+    azimuth: mix(BENCH_POSE.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
+    elevation: mix(BENCH_POSE.elevation, PORTS.elevation, near) + m.turn.y * (1 - near),
+    roll: 0,
+  };
+  const pose: Pose = {
+    target: lookAt(z, cut),
+    azimuth: mix(az + m.pointer.x * sway, benchPose.azimuth, back),
+    elevation: mix(el + upright * 0.42 - m.pointer.y * sway * 0.7, benchPose.elevation, back),
+    roll: (-Math.PI / 2) * upright,
+  };
+
+  let eye: EyeLayout;
+  let barrel = 1;
+  let bench: Shot['bench'] = null;
+  if (returning) {
+    // Pull back to the middle of the screen, then close down onto the chip.
+    const grow = smooth(0, 0.3, f);
+    const shut = smooth(CLOSING, 0.97, f);
+    // On a wide screen the kit stays beside the form; on a phone it leaves with the scroll.
+    const lifted = view.phone ? m.past * view.height : 0;
+    const r = Math.min(view.width, view.height) * (view.phone ? 0.43 : 0.4);
+    const mid: Layout = { x: home.x, y: home.y, r, sx: home.x, sy: home.y, sr: r };
+    const k = (a: keyof Layout): number => mix(mix(from[a], mid[a], grow), home[a], shut);
+    const fit = 10 ** mix(Math.log10(r), Math.log10(home.r), shut);
+    eye = {
+      x: k('x'),
+      y: k('y') - lifted,
+      r: shut > 0 ? fit : k('r'),
+      sx: k('sx'),
+      sy: k('sy') - lifted,
+      sr: k('sr'),
+      open: 0,
+    };
+    barrel = 1 - smooth(0.965, 1, f);
+    const show = smooth(CLOSING - 0.06, CLOSING + 0.16, f);
+    if (show > 0) {
+      bench = {
+        pose: benchPose,
+        z: mix(scaleAt(LAST), PORTS.z, near),
+        lit: m.lit,
+        fade: show,
+        eye: {
+          ...home,
+          sx: mix(home.sx, Math.max(view.width * 0.72, 670 + view.height * 0.22), near),
+          sy: mix(home.sy, view.height * 0.66, near) - lifted,
+          open: 0,
+        },
+      };
+    }
+  } else {
+    const t = smooth(0.12, 0.88, f);
+    const k = (a: keyof Layout): number => mix(from[a], to[a], t);
+    const open = i === 1 ? smooth(0.55, 0.98, f) : i === 2 ? 1 - smooth(0.04, 0.5, f) : 0;
+    eye = {
+      x: k('x'),
+      y: k('y'),
+      r: k('r'),
+      sx: k('sx') + m.pan.x,
+      sy: k('sy') + m.pan.y,
+      sr: k('sr'),
+      open,
+    };
+  }
+
+  // Focus leads the camera: halfway between stations it already sits on the deeper layer.
+  const travel = Math.sin(Math.PI * clamp(f));
+  const depth = i === LAST - 1 && f > CLOSING ? 1 - smooth(CLOSING, 0.95, f) : 1;
+  const strength = [2.1, 1.9, 1.5, 2.2, 4.6, 0.4];
+  const lens: Lens = {
+    focus: 1 - m.defocus * 0.34 + travel * 0.035,
+    aperture: mix(strength[i] ?? 2, strength[i + 1] ?? 2, f) * depth + Math.abs(m.defocus) * 2,
+  };
+  return {
+    frame: { time: m.time, z, returning },
+    pose,
+    lens,
+    eye,
+    lamp: new Vector2(m.pointer.x * 0.62, -m.pointer.y * 0.5),
+    bench,
+    barrel,
+  };
+}
