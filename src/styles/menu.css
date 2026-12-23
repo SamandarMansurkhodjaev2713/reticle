@@ -140,3 +140,25 @@
     display: none;
   }
 }
+/* A phone on its side is too low for ten decades down the rim, so the stops leave it and form two columns. */
+@media (min-width: 760px) and (max-height: 479px) and (orientation: landscape) {
+  .menu {
+    --mx: calc(var(--size) * -0.3);
+  }
+  .stops {
+    display: grid;
+    grid: repeat(3, 60px) / auto-flow auto;
+    gap: 14px 20px;
+    width: fit-content;
+    margin: 100px 0 0 150px;
+  }
+  .stops li:not(.aside) a {
+    position: static;
+    margin: 0;
+    transform: none;
+    font-size: 24px;
+  }
+  .hint {
+    display: none;
+  }
+}

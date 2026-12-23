@@ -4,6 +4,8 @@
   min-height: 100svh;
   padding: calc(var(--bar) + 20px) var(--side) 40px;
   pointer-events: none;
+  /* its own padding already clears the header */
+  scroll-margin-top: calc(var(--bar) * -1 - 20px);
 }
 .last .request {
   width: min(100%, 620px);

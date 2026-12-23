@@ -33,6 +33,10 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
     const r1 = Math.min(w * 0.435, free * 0.27);
     const r2 = Math.min(w * 0.435, free * 0.26);
     const r4 = Math.min(w * 0.4, free * 0.21);
+    // what the table above and the sliders below leave for the mesh
+    const short = h <= 700;
+    const ceiling = short ? 250 : 282;
+    const floor = h - (short ? 163 : 254);
     return [
       round(w / 2, top + r1 * 1.15, r1),
       round(w / 2, h - r2 * 1.15 - Math.max(20, (h - 600) * 0.34), r2),
@@ -41,10 +45,12 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
         y: h * 0.47,
         r: w * 0.44,
         sx: w / 2,
-        sy: h * 0.505,
-        sr: Math.min(w * 0.36, h * 0.155),
+        sy: ceiling + (floor - ceiling) * 0.46,
+        sr: Math.min(w * 0.5, (floor - ceiling) * 0.49),
       },
-      { ...round(w * 0.56, h * 0.43, r4), sy: h * 0.4, sr: r4 * 1.15 },
+      short
+        ? { ...round(w * 0.6, h * 0.385, h * 0.148), sr: h * 0.23 }
+        : { ...round(w * 0.56, h * 0.42, r4), sr: r4 * 1.55 },
       {
         x: w / 2,
         y: h * 1.02,
@@ -54,6 +60,25 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
         sr: w * 0.5,
       },
       { ...round(w * 0.55, h * 0.3, 24), sr: Math.min(w * 0.86, h * 0.4) },
+    ];
+  }
+  if (h < 480) {
+    // A phone on its side: the header takes a seventh of the height, so everything sits lower and smaller.
+    const r = h * 0.36;
+    return [
+      round(w * 0.76, h * 0.57, r),
+      round(w * 0.045 + r * 1.14, h * 0.57, r),
+      { x: w / 2, y: h * 0.55, r, sx: w * 0.49, sy: h * 0.565, sr: Math.min(h * 0.6, w * 0.27) },
+      { x: w * 0.79, y: h * 0.57, r, sx: w * 0.8, sy: h * 0.5, sr: r * 1.7 },
+      {
+        x: w * 0.52,
+        y: h * 0.45 + w * 0.6 * 1.135,
+        r: w * 0.6,
+        sx: w * 0.52,
+        sy: h * 0.78,
+        sr: h * 0.42,
+      },
+      { ...round(w * 0.77, h * 0.55, 24), sr: h * 0.74 },
     ];
   }
   const low = Math.min(h, w * 0.62);
@@ -71,10 +96,10 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       sy: h * (h < 621 ? 0.52 : 0.54),
       sr: Math.min(h * 0.5, w * 0.27),
     },
-    { x: w * 0.655, y: h * 0.565, r: r4, sx: w * 0.67, sy: h * 0.42, sr: low * 0.5 },
+    { x: w * 0.655, y: h * 0.565, r: r4, sx: w * 0.675, sy: h * 0.5, sr: low * 0.68 },
     {
       x: w * 0.54,
-      y: h * 0.3 + w * 0.62 * 1.135,
+      y: h * 0.33 + w * 0.62 * 1.135,
       r: w * 0.62,
       sx: w * 0.56,
       sy: h * 0.68,

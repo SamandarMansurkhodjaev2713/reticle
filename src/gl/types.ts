@@ -40,7 +40,6 @@ export interface Pose {
   readonly target: Vector3;
   readonly azimuth: number;
   readonly elevation: number;
-  readonly roll: number;
 }
 
 export interface Lens {

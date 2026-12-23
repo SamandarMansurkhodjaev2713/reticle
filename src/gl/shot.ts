@@ -97,7 +97,8 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
 
   const back = returning ? smooth(-3.2, -0.95, z) : 0;
   const [az, el] = dive(returning ? Math.min(z, -1.9) : z);
-  // On a phone the mesh stands upright: light climbs from the thumb to the top of the screen.
+  // On a phone the camera walks round behind the inputs: light climbs from the thumb to the top of
+  // the screen, and looking along the strips leaves them the full width.
   const upright = view.phone ? smooth(-2.6, -3.7, z) * (1 - smooth(-4.4, -5.6, z)) : 0;
   const sway = view.phone ? 0.05 : 0.09;
   // Beside the form the camera comes round to the fibre ends, close enough to see which are lit.
@@ -106,13 +107,11 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     target: PORTS.target.clone().multiplyScalar(near),
     azimuth: mix(BENCH_POSE.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
     elevation: mix(BENCH_POSE.elevation, PORTS.elevation, near) + m.turn.y * (1 - near),
-    roll: 0,
   };
   const pose: Pose = {
     target: lookAt(z, cut),
-    azimuth: mix(az + m.pointer.x * sway, benchPose.azimuth, back),
-    elevation: mix(el + upright * 0.42 - m.pointer.y * sway * 0.7, benchPose.elevation, back),
-    roll: (-Math.PI / 2) * upright,
+    azimuth: mix(mix(az, -Math.PI / 2, upright) + m.pointer.x * sway, benchPose.azimuth, back),
+    elevation: mix(mix(el, 0.62, upright) - m.pointer.y * sway * 0.7, benchPose.elevation, back),
   };
 
   let eye: EyeLayout;

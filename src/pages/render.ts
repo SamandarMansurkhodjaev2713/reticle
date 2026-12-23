@@ -57,13 +57,12 @@ ${mark(kitLink(c), t.nav.request, t.nav.requestShort)}
 const footer = ({ t }: Context): string =>
   `<footer class="foot"><p><a href="mailto:${t.footer.mail}">${t.footer.mail}</a></p><p>${t.footer.demo}</p></footer>`;
 
+/** Each output with its row of the table. Inputs three and four are dark, so two terms are the whole sum. */
 const outputs = (t: Content): string =>
-  `<ol class="outs" aria-label="${t.mesh.out}">${[1, 2, 3, 4]
-    .map(
-      (i) =>
-        `<li><b>y<sub>${i}</sub></b><span><small>${t.mesh.light}</small> <output data-light>0</output></span><span><small class="long">${t.mesh.sum}</small><small class="brief" aria-hidden="true">${t.mesh.sumShort}</small> <output data-sum>0</output></span></li>`,
-    )
-    .join('')}</ol>`;
+  `<div class="outs"><p class="heads" aria-hidden="true"><b></b><span>× a</span><span>× b</span><span>${t.mesh.light}</span><span class="long">${t.mesh.sum}</span><span class="brief">${t.mesh.sumShort}</span></p><ol aria-label="${t.mesh.out}">${MATRIX.map(
+    ([a = 0, b = 0], i) =>
+      `<li><b>y<sub>${i + 1}</sub></b><span class="eq"><span>${number(t, a)}<i>a</i></span><span><i>${b < -0.004 ? ' − ' : ' + '}</i>${number(t, Math.abs(b))}<i>b</i></span></span><span><small>${t.mesh.light}</small> <output data-light>0</output></span><span><small>${t.mesh.sum}</small> <output data-sum>0</output></span></li>`,
+  ).join('')}</ol></div>`;
 const input = (t: Content, key: 'a' | 'b', value: number): string =>
   `<label class="in in-${key}"><span class="name">${t.mesh[key]} <b data-value="${key}">${number(t, value)}</b></span><input type="range" min="-1" max="1" step="0.05" value="${value}" data-input="${key}"></label>`;
 const controls = (t: Content): string => input(t, 'a', 0.8) + input(t, 'b', 0.35);
@@ -99,8 +98,8 @@ function home(c: Context): string {
 <main id="main">
 ${station(0, `<h1>${t.wafer.title}</h1><p class="lead">${t.wafer.lead}</p><p class="small lamp"><span class="mouse">${t.wafer.lamp}</span><span class="touch">${t.wafer.lampTouch}</span></p><button type="button" class="link tilt" data-tilt hidden>${t.wafer.tilt}</button>`, still(c, 'wafer', t.wafer.alt, true))}
 ${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p>`, still(c, 'chip', t.chip.alt))}
-${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead">${t.mesh.lead}</p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note">${t.mesh.note}</p>`, still(c, 'mesh', t.mesh.alt))}
-${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> ${t.waveguide.note}</p><p class="per">${t.waveguide.per}</p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><div class="through" aria-hidden="true"><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<b>1</b></span></p></div>`, still(c, 'waveguide', t.waveguide.alt))}
+${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead">${t.mesh.lead}</p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg><span class="end" aria-hidden="true">a</span><span class="end" aria-hidden="true">b</span>`, still(c, 'mesh', t.mesh.alt))}
+${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> ${t.waveguide.note}</p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p>`, still(c, 'waveguide', t.waveguide.alt))}
 ${station(4, `<h2>${t.crystal.title}</h2><p class="lead">${t.crystal.lead}</p><p class="small note">${t.crystal.note}</p>`, still(c, 'crystal', t.crystal.alt))}
 ${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead}</p><p class="row">${mark('#request', t.nav.request)}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, still(c, 'kit', t.kit.alt))}
 <div class="turntable" role="slider" tabindex="0" aria-label="${t.kit.turn}" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" hidden></div>

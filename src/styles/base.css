@@ -48,6 +48,7 @@ html {
   background: var(--yellow);
   -webkit-text-size-adjust: 100%;
   scrollbar-color: var(--black) var(--yellow);
+  scroll-padding-top: calc(var(--bar) + 20px);
 }
 body {
   margin: 0;
@@ -269,13 +270,11 @@ sub {
   align-items: center;
   gap: 32px;
   pointer-events: none;
+  /* opaque, because the form and the eyepiece both pass under it */
+  background: var(--yellow);
 }
 .top > * {
   pointer-events: auto;
-}
-html:not([data-page='home']) .top,
-html:not(.live) .top {
-  background: var(--yellow);
 }
 html:not([data-page='home']) .top {
   position: absolute;
@@ -434,19 +433,4 @@ html:not([data-page='home']) .top {
     animation-duration: 1ms !important;
     transition-duration: 1ms !important;
   }
-}
-
-/* While the scene fills the screen, the page shrinks to the strips that carry words. */
-.live .top::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  background: var(--yellow);
-  scale: 1 0;
-  transform-origin: 0 0;
-  transition: scale 0.28s var(--snap);
-}
-.live.inverted .top::before {
-  scale: 1 1;
 }

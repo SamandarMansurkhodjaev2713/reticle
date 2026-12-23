@@ -137,7 +137,7 @@ export class Home {
     this.scene?.dispose();
     this.scene = null;
     this.flat = true;
-    this.root.classList.remove('live', 'ready', 'inverted');
+    this.root.classList.remove('live', 'ready');
     if (this.turntable) this.turntable.hidden = true;
     if (i > 0) this.jump(i);
   }
@@ -365,7 +365,6 @@ export class Home {
     set('--cx', `${this.intro.cx}px`);
     set('--cy', `${this.intro.cy}px`);
     this.dial?.style.setProperty('--dial', `${(-z * 36).toFixed(1)}deg`);
-    this.root.classList.toggle('inverted', open > 0.6);
     if (this.hand) {
       const reach = Math.max(eye.r, open * Math.hypot(view.width, view.height));
       this.hand.style.setProperty('--ex', `${eye.x}px`);
@@ -377,7 +376,8 @@ export class Home {
   private focusWords(past: number): void {
     this.words.forEach((w, i) => {
       const away = Math.abs(this.u - i);
-      const show = 1 - smooth(0.27, 0.42, away);
+      // words leave before the barrel starts to move; the mesh fills the window, so it clears first
+      const show = i === 2 ? 1 - smooth(0.08, 0.17, away) : 1 - smooth(0.16, 0.28, away);
       const lit = show > 0.02;
       w.classList.toggle('on', show > 0.5 && !(i === LAST && past > 0.4));
       w.style.setProperty('--show', show.toFixed(3));
@@ -406,26 +406,18 @@ export class Home {
     const unit = UNITS.find(([size]) => length >= size * 0.999) ?? UNITS[3];
     if (this.barText)
       this.barText.textContent = `${String(Number((length / unit[0]).toPrecision(2))).replace('.', russian ? ',' : '.')} ${unit[1]}`;
-    const phoneOpen = view.phone && shot.eye.open > 0.2;
+    // small windows have no gap left for it on the mesh
+    const crowded = (view.phone || view.height < 480) && shot.eye.open > 0.2;
     bar?.style.setProperty('--bw', `${(length * perMetre).toFixed(1)}px`);
     // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
     const aside = smooth(0.3, 1, shot.eye.open);
-    const low = Math.min(shot.eye.sy + shot.eye.sr * 0.7, view.height - 62);
+    const low = Math.min(shot.eye.y + shot.eye.r * 0.7, view.height - 62);
     bar?.style.setProperty('--bx', `${mix(shot.eye.sx, view.width * 0.63, aside).toFixed(1)}px`);
     bar?.style.setProperty('--by', `${mix(low, view.height * 0.73, aside).toFixed(1)}px`);
     bar?.style.setProperty(
       '--bar-on',
-      phoneOpen ? '0' : String(1 - smooth(LAST - 0.36, LAST - 0.28, u)),
+      crowded ? '0' : String(1 - smooth(LAST - 0.36, LAST - 0.28, u)),
     );
-
-    // the part of the big number seen through the glass
-    const guide = this.words[3];
-    if (guide && Math.abs(u - 3) < 0.45) {
-      guide.style.setProperty('--wx', `${shot.eye.x}px`);
-      guide.style.setProperty('--wy', `${shot.eye.y}px`);
-      guide.style.setProperty('--wr', `${shot.eye.r * 1.135}px`);
-      guide.style.setProperty('--htop', `${$('.huge', guide)?.offsetTop ?? 0}px`);
-    }
 
     // names on the chip
     const near = 1 - smooth(0.1, 0.24, Math.abs(u - 1));
@@ -454,8 +446,32 @@ export class Home {
       set('--iy', enter[0]?.y ?? 0);
       set('--jy', enter[1]?.y ?? 0);
       leave.forEach((p, i) => set(`--o${i}`, p.y));
-      set('--otop', $('.head', mesh)?.getBoundingClientRect().bottom ?? 0);
+      set('--otop', $('.head', mesh)?.offsetHeight ?? 0);
+      if (view.phone) this.leads(mesh, shot);
     }
+  }
+
+  /** Upright, the table is wider than the block, so a thin line takes every column to its own rail. */
+  private leads(mesh: HTMLElement, shot: Shot): void {
+    const { scene, view } = this;
+    const table = $('.outs', mesh);
+    const play = $('.play', mesh);
+    if (!scene || !table || !play) return;
+    const top = table.offsetTop + table.offsetHeight;
+    const reach = Math.min(40, view.height * 0.045);
+    const line = scene.crossing(shot, top + reach, 1).map(({ x, y }, i) => {
+      const column = $$('li', table)[i];
+      const from = (column?.offsetLeft ?? 0) + (column?.offsetWidth ?? 0) / 2;
+      return `M${from.toFixed(1)} ${top - 1}V${top + 7}L${x.toFixed(1)} ${y.toFixed(1)}`;
+    });
+    $('.leads path', mesh)?.setAttribute('d', line.join(''));
+    const note = $('.note', mesh);
+    const floor = note?.offsetHeight ? note.offsetTop : play.offsetTop;
+    const enter = scene.crossing(shot, floor - 18, -1);
+    $$('.end', mesh).forEach((end, i) => {
+      const { x = 0, y = 0 } = enter[i] ?? {};
+      end.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`;
+    });
   }
 
   private arrive(i: number): void {

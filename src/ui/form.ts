@@ -89,6 +89,8 @@ export function request(): void {
       }
       flip(true);
       done.focus({ preventScroll: true });
+      // the answer is shorter than the form, so without this it would land above the window
+      done.scrollIntoView({ block: 'start', behavior: 'instant' });
     }, DELAY);
   });
   for (const b of $$('[data-change]')) {

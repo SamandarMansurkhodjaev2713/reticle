@@ -190,7 +190,7 @@ export class Engine {
     area: Vector4,
   ): void {
     const distance = (2 * 10 ** z) / TAN / level.unit;
-    const { azimuth: a, elevation: e, roll } = pose;
+    const { azimuth: a, elevation: e } = pose;
     const camera = this.camera;
     const target = this.scratch.copy(pose.target).sub(level.origin).divideScalar(level.unit);
     camera.position
@@ -200,7 +200,6 @@ export class Engine {
     this.up.set(-Math.sin(e) * Math.sin(a), Math.sin(e) * Math.cos(a), Math.cos(e));
     camera.up.copy(this.up);
     camera.lookAt(target);
-    camera.rotateZ(roll);
     camera.updateMatrixWorld();
     const near = distance * 0.04;
     const far = distance * 40;
@@ -223,7 +222,7 @@ export class Engine {
   /** Where a point (metres from the die centre) lands on the page, CSS pixels. */
   project(point: Vector3, pose: Pose, eye: EyeLayout, z: number): { x: number; y: number } {
     const distance = (2 * 10 ** z) / TAN;
-    const { azimuth: a, elevation: e, roll } = pose;
+    const { azimuth: a, elevation: e } = pose;
     const p = point.clone().sub(pose.target);
     const right = p.x * Math.cos(a) + p.y * Math.sin(a);
     const up =
@@ -232,8 +231,8 @@ export class Engine {
       p.x * Math.cos(e) * Math.sin(a) - p.y * Math.cos(e) * Math.cos(a) + p.z * Math.sin(e);
     const s = eye.sr / TAN / (distance - toward);
     return {
-      x: eye.sx + (right * Math.cos(roll) + up * Math.sin(roll)) * s,
-      y: eye.sy - (up * Math.cos(roll) - right * Math.sin(roll)) * s,
+      x: eye.sx + right * s,
+      y: eye.sy - up * s,
     };
   }
 

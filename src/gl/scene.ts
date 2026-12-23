@@ -76,10 +76,10 @@ export class Scene {
     return this.stage.engine.project(new Vector3(x, y, z), shot.pose, shot.eye, shot.frame.z);
   }
 
-  /** Screen positions of the lasers, the mesh and the detectors on the chip. */
+  /** Screen positions of the laser, the mesh and the detectors on the chip. */
   tags(shot: Shot): Point[] {
     return [
-      this.at(shot, -10.4e-3, 8.1e-3, 1e-4),
+      this.at(shot, -11.9e-3, 0.85e-3, 2e-4),
       this.at(shot, 0, 1.9e-3),
       this.at(shot, 10.4e-3, 8.1e-3),
     ];
@@ -90,6 +90,22 @@ export class Scene {
     const rail = (x: number) =>
       [0, 1, 2, 3].map((i) => this.at(shot, x * 1e-4, (1.5 - i) * GY * 1e-4));
     return { enter: rail(-2 * CX), leave: rail(2 * CX) };
+  }
+
+  /** Where the four rails cross a horizontal line on the screen, past the block (1) or before it (-1). */
+  crossing(shot: Shot, y: number, side: 1 | -1): Point[] {
+    return [0, 1, 2, 3].map((i) => {
+      const point = (x: number): Point =>
+        this.at(shot, side * (2 * CX + x) * 1e-4, (1.5 - i) * GY * 1e-4);
+      let near = 0;
+      let far = 9;
+      for (let n = 0; n < 12; n++) {
+        const mid = (near + far) / 2;
+        if ((point(mid).y - y) * side > 0) near = mid;
+        else far = mid;
+      }
+      return point(near);
+    });
   }
 
   dispose(): void {
