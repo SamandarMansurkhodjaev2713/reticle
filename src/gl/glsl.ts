@@ -50,8 +50,11 @@ vec3 infrared(float q){ return vec3(1.0,0.15,0.02)*q*3.4 + vec3(1.0,0.55,0.24)*q
 /** One rail of the mesh: the same bends the swept geometry uses. Lengths in units of 100 um. */
 export const RAIL = /* glsl */ `
 const float CX=1.25, GY=0.62, DC=0.275, DA=0.10;
-float bend(float t){
+float bend(float t,bool comes,bool goes){
   t=clamp(t,0.0,1.0);
+  // a middle rail crosses its row in one sweep between two couplers
+  if(goes&&t>${f(CELL.release[0])}) return DC*(1.0-2.0*smoothstep(0.0,1.0,(t-${f(CELL.release[0])})/${f(1 - CELL.release[0])}*0.5));
+  if(comes&&t<${f(CELL.bend[1])}) return DC*(2.0*smoothstep(0.0,1.0,0.5+t/${f(CELL.bend[1])}*0.5)-1.0);
   float a=smoothstep(${pair(CELL.bend)},t)*DC;
   a=mix(a,DA,smoothstep(${pair(CELL.spread)},t));
   a=mix(a,DC,smoothstep(${pair(CELL.gather)},t));
@@ -65,7 +68,8 @@ float railY(float x,float i){
   float base=(1.5-i)*GY, s=x/CX+2.0;
   if(s<0.0||s>4.0) return base;
   float k=min(floor(s),3.0);
-  return base+partner(k,i)*bend(s-k);
+  bool middle=i>0.5&&i<2.5;
+  return base+partner(k,i)*bend(s-k,middle&&k>0.5,middle&&k<2.5);
 }
 `;
 
@@ -97,6 +101,42 @@ vec3 diffraction(vec3 V,vec3 L,vec3 g,float power){
   vec3 c=vec3(0);
   for(float n=1.;n<5.;n++) c+=spectrum(d/n)*w/sqrt(n);
   return c*power;
+}
+`;
+
+/**
+ * The die as it was drawn in art/print.mjs, shared by every scale that shows it: how much metal there is,
+ * and how thick the oxide over it is. Millimetres from the die centre.
+ */
+export const PRINTED = /* glsl */ `
+uniform sampler2D uDie;
+vec2 printed(vec2 mm){ return texture2D(uDie,mm/vec2(26.0,20.0)+0.5).rg; }
+// light reflected from the top of the glass and from the silicon under it arrives at different times
+vec3 film(float thick,float c){
+  float t=0.20+0.34*thick;
+  return 0.5+0.5*cos(6.2832*2.0*1.45*t*sqrt(1.0-(1.0-c*c)/2.1)/vec3(0.605,0.545,0.460));
+}
+// no print is as pure as a prism: metal lines are rough, so some of every colour comes back grey
+vec3 muted(vec3 c){ return mix(vec3(dot(c,vec3(0.3,0.55,0.15))),c,0.80); }
+`;
+
+/** Where the kit is photographed: a soft box overhead, a strip light behind, a yellow sheet below. */
+export const STUDIO = /* glsl */ `
+vec3 studio(vec3 d,float rough){
+  const vec3 L=vec3(-0.4533,0.4946,0.7418), U=vec3(0.7373,0.6756,0.0), V=vec3(-0.5011,0.5469,-0.6709);
+  float s=0.03+rough*0.50, k=dot(d,L);
+  vec2 q=vec2(dot(d,U),dot(d,V))/max(k,0.06);
+  float soft=k>0.0?smoothstep(0.42+s,0.42-s,abs(q.x))*smoothstep(0.27+s,0.27-s,abs(q.y)):0.0;
+  vec3 c=mix(vec3(0.030,0.029,0.030),vec3(0.110,0.106,0.100),smoothstep(-0.1,0.9,d.z));
+  c+=vec3(1.0,0.97,0.90)*soft*4.6/(1.0+rough*rough*9.0);
+  // the strip light draws the long edges of the case
+  vec2 e=vec2(dot(d,vec3(0.5812,0.8137,0.0)),d.z-0.30);
+  float strip=smoothstep(0.80-s,0.92,e.x)*smoothstep(0.10+s,0.02,abs(e.y));
+  c+=vec3(0.90,0.96,1.05)*strip*1.5/(1.0+rough*rough*5.0);
+  vec3 sheet=vec3(0.95,0.50,0.0)*(0.55+0.45*smoothstep(-0.7,0.0,d.z));
+  c=mix(sheet,c,smoothstep(-0.05-rough*0.5,0.04+rough*0.35,d.z));
+  float l=max(dot(d,uLamp),0.0);
+  return c+vec3(1.0,0.97,0.92)*pow(l,mix(900.0,10.0,sqrt(rough)))*mix(4.0,0.22,sqrt(rough));
 }
 `;
 

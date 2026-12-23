@@ -5,7 +5,7 @@ import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 
 const jobs = [
   ['.work/light.ppm', 'public/models/kit-light.webp', 2048, 0.9],
-  ['.work/shade.ppm', 'public/models/kit-shade.webp', 768, 0.88],
+  ['.work/shade.ppm', 'public/models/kit-shade.webp', 1152, 0.9],
 ];
 const browser = await chromium.launch();
 const page = await browser.newPage();

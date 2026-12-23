@@ -3,12 +3,13 @@ import {
   Mesh,
   PlaneGeometry,
   Scene,
+  type Texture,
   Shape,
   ShapeGeometry,
   Vector2,
   Vector3,
 } from 'three';
-import { DIE } from '../glsl';
+import { DIE, PRINTED } from '../glsl';
 import { makeShared, PLAIN_VERTEX, surface } from '../material';
 import { smooth } from '../../motion/curves';
 import type { Level } from '../types';
@@ -17,7 +18,7 @@ import type { Level } from '../types';
 const RADIUS = 1.5;
 
 /** 10^-1 m. A 300 mm wafer on its chuck. One unit is 100 mm, the surface is at z = 0. */
-export function wafer(): Level {
+export function wafer(die: Texture): Level {
   const scene = new Scene();
   const shared = makeShared();
 
@@ -37,8 +38,9 @@ export function wafer(): Level {
     new ShapeGeometry(outline),
     surface({
       shared,
+      uniforms: { uDie: { value: die } },
       vertex: PLAIN_VERTEX,
-      chunks: [DIE],
+      chunks: [DIE, PRINTED],
       fragment: /* glsl */ `
 void main(){
   vec2 m=vP.xy*100.0; float r=length(m), aa=1.0/(uPixel*100.0);
@@ -53,8 +55,12 @@ void main(){
   // bare streets mirror the room, printed blocks split the lamp and scatter a little of the ceiling
   vec3 seen=room(R,0.10), mirror=mix(cold(seen),seen,0.35)*silicon;
   vec3 colour=diffraction(V,L,g,2.6)+diffraction(V,normalize(vec3(0.62,-0.25,0.74)),g,0.7)*vec3(1.0,0.72,0.30);
-  vec3 printed=mirror*mix(0.16,0.42,g.z)+colour*lines*(0.5+0.8*g.z);
-  vec3 c=mix(mirror*0.72,printed,die*mix(0.62,1.0,whole));
+  vec2 k=printed(p);
+  // oxide tints the reflection of the ceiling, metal sends it back white, and fine lines split the lamp
+  vec3 inked=mirror*mix(film(k.g,V.z)*vec3(0.52,0.44,0.50)+0.05,vec3(0.92,0.86,0.74),k.r*0.62)*0.80;
+  inked+=muted(colour)*lines*(0.16+0.95*k.r)*(0.35+0.75*g.z);
+  // half dies at the edge are exposed too, only fainter: the scanner runs off the wafer
+  vec3 c=mix(mirror*0.66,inked,die*mix(0.70,1.0,whole));
   // an ink dot on one die that failed its test, put there by the prober
   float ink=length((p-vec2(3.0,1.5))/vec2(1.0,0.94));
   if(id.x==3.0&&id.y==-2.0) c=mix(c,vec3(0.004,0.004,0.005)+room(R,0.16)*0.012,smoothstep(2.6+1.0/aa,2.6,ink));

@@ -111,6 +111,9 @@
   background: linear-gradient(var(--infrared), var(--infrared)) 50% / 12px 12px no-repeat
     var(--thumb, var(--yellow));
 }
+.in input:is(:hover, :focus-visible)::-webkit-slider-thumb {
+  background-size: 18px 18px;
+}
 .in input:active::-webkit-slider-thumb {
   background-color: #fff;
 }
@@ -219,21 +222,30 @@
   filter: none;
 }
 
-/* Said once on the way down, while the barrel crosses the page. */
+/* Said once on the way, while the barrel crosses the page: printed line by line, as a mask is written. */
 .live .pass {
   display: block;
   position: fixed;
   z-index: 5;
   left: var(--side);
   top: 50%;
-  max-width: 7em;
+  max-width: 7.4em;
   font-size: min(3.2vw, 6.4svh);
   font-weight: 850;
   line-height: 1.08;
   letter-spacing: -0.02em;
   text-wrap: balance;
   translate: 0 -50%;
-  opacity: var(--show, 0);
+  opacity: calc(var(--show, 0) * 50);
+  clip-path: inset(-0.2em calc((1 - var(--show, 0)) * 100%) -0.2em -0.2em);
+}
+.live #mesh .pass {
+  left: auto;
+  right: var(--side);
+}
+.live #crystal .pass {
+  top: calc(var(--bar) + 18px);
+  translate: none;
 }
 
 .live #wafer .words {
@@ -264,8 +276,19 @@
   font-size: min(6.4vw, 13svh);
 }
 
+/* Plates are exposed by a mask, the upper ones from the left and the lower ones from the right. */
 .live #mesh .words {
   padding: 0;
+  opacity: calc(var(--show, 0) * 50);
+}
+.live #mesh :is(.head, .play, .outs) {
+  clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
+}
+.live #mesh .note {
+  clip-path: inset(0 0 0 calc((1 - var(--show, 0)) * 100%));
+}
+.live #mesh :is(.in, .leads, .end) {
+  opacity: var(--show, 0);
 }
 .live #mesh .words > *,
 .live #mesh .lead {
@@ -481,6 +504,17 @@
     max-width: 10em;
     font-size: min(8.4vw, 5.4svh);
     translate: none;
+  }
+  .live #mesh .pass {
+    left: 18px;
+    right: auto;
+  }
+  .live #chip .pass {
+    top: auto;
+    bottom: 11svh;
+  }
+  .live #kit .pass {
+    top: 57svh;
   }
   .live .words > * + * {
     margin-top: 12px;

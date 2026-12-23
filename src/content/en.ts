@@ -33,12 +33,14 @@ export const en = {
     alt: 'A 300 mm silicon wafer lit from the side, its chips splitting the light into colours',
   },
   chip: {
+    pass: 'There are 93 whole chips here. We’ll take one.',
     title: 'What’s on it?',
     lead: 'One laser, split into 64 channels. A modulator on each one sets an input. On the right, 64 detectors.',
     tags: ['Laser', 'Mesh', 'Detectors'],
     alt: 'One chip, 26 by 20 mm: one laser feeding a tree of 64 channels, driver chips, a narrow mesh in the middle, detectors',
   },
   mesh: {
+    pass: '64 inputs. 4096 multiplications in one pass of light.',
     title: 'How does light compute?',
     lead: 'The mesh holds a table of numbers. Light multiplies the table by your two inputs.',
     a: 'Input a',
@@ -55,6 +57,8 @@ export const en = {
     alt: 'Four waveguides crossing in six interferometers, two of them carrying light',
   },
   waveguide: {
+    wide: '450 nm',
+    high: '220 nm',
     pass: 'A human hair wouldn’t fit in here any more.',
     title: 'Why is it efficient?',
     lead: 'A strip of silicon 450 nm wide guides the light. It multiplies on the way, and nothing has to switch.',
@@ -66,12 +70,14 @@ export const en = {
     alt: 'The end of a sawn waveguide in glass, light running along it with a thin haze of field outside',
   },
   crystal: {
+    pass: 'One flu virus would fill this view.',
     title: 'Can it be made?',
     lead: 'Yes, on an ordinary silicon line. We only ask for smoother walls.',
     note: 'On the left, silicon: 0.543 nm from cell to cell. On the right, glass. The wall between them wanders by a few atoms, and every step scatters light.',
     alt: 'Silicon atoms in a regular lattice on the left, disordered glass on the right, a rough boundary between them',
   },
   kit: {
+    pass: 'Back out. The view gets a hundred million times wider.',
     title: 'Put one on your bench.',
     lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days.',
     turn: 'Turn the kit',
@@ -142,6 +148,7 @@ export const en = {
       'The haze round the waveguide is the field of its fundamental mode, added up along each line of sight.',
       'Silicon atoms stand on the diamond lattice, a = 0.543 nm, seen along [110].',
       'On the mesh the strips are drawn wider and the wave about 70 times longer than in life. At true size you would see neither.',
+      'A real mesh lies under the wiring of its heaters. We lifted it off, or it would hide the light.',
       'Infrared has no colour. Neither do atoms. Those shades are ours.',
     ],
     kit: 'What’s in the dev kit',

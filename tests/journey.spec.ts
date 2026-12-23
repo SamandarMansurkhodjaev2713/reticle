@@ -135,6 +135,31 @@ test('scrolling and the ring change the scale', async ({ page }) => {
   await expect(page).toHaveURL(/#wafer$/);
 });
 
+test('words are never left half faded, and one line is said between scales', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  for (const [stop, line] of [
+    [0.5, 'chip'],
+    [2.55, 'waveguide'],
+    [3.5, 'crystal'],
+  ] as const) {
+    await page.evaluate((u) => {
+      const tops = [...document.querySelectorAll('.station')].map(
+        (s) => s.getBoundingClientRect().top + window.scrollY,
+      );
+      const next = Math.floor(u) + 1;
+      const top = (tops[next] ?? 0) + (-1.35 + (u % 1) * 1.5) * window.innerHeight;
+      window.scrollTo({ top, behavior: 'instant' });
+    }, stop);
+    await page.waitForTimeout(900);
+    const shown = await page
+      .locator('.words, .pass')
+      .evaluateAll((all) => all.map((e) => Number(getComputedStyle(e).getPropertyValue('--show'))));
+    expect(shown.filter((v) => v > 0 && v < 1)).toEqual([]);
+    await expect(page.locator(`#${line} .pass`)).toHaveCSS('--show', '1.000');
+  }
+});
+
 test('a deep link opens its scale', async ({ page }) => {
   await page.goto(`${HOME}#waveguide`);
   await expect(page.getByRole('heading', { name: 'Why is it efficient?' })).toBeInViewport();

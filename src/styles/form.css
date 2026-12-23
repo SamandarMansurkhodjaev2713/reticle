@@ -113,6 +113,19 @@ summary {
   flex: none;
   accent-color: var(--black);
 }
+/* The answer is exposed over the form it replaces, and so is every remark. */
+.done:not([hidden]),
+.error:not(:empty) {
+  animation: expose 0.32s cubic-bezier(0.35, 0, 0.25, 1);
+}
+@keyframes expose {
+  from {
+    clip-path: inset(-8px 100% -8px -8px);
+  }
+  to {
+    clip-path: inset(-8px);
+  }
+}
 .done > * + * {
   margin-top: 16px;
 }

@@ -26,7 +26,13 @@ const DA = 0.1;
 const ease = (a: number, b: number, t: number): number => smooth(a, b, t);
 
 /** The bends of one rail, identical to the GLSL version in glsl.ts. */
-function bend(t: number): number {
+function bend(t: number, comes: boolean, goes: boolean): number {
+  // Between two couplers a middle rail crosses its own row in one sweep: no flat step at the joint.
+  const [r0, r1] = CELL.release;
+  if (goes && t > r0) return DC * (1 - 2 * smooth(0, 1, ((t - r0) / (r1 - r0)) * 0.5));
+  if (comes && t < CELL.bend[1]) {
+    return DC * (2 * smooth(0, 1, 0.5 + (t / CELL.bend[1]) * 0.5) - 1);
+  }
   let a = ease(...CELL.bend, t) * DC;
   a += (DA - a) * ease(...CELL.spread, t);
   a += (DC - a) * ease(...CELL.gather, t);
@@ -41,7 +47,8 @@ export const railY = (x: number, i: number): number => {
   const s = x / CX + 2;
   if (s < 0 || s > 4) return base;
   const k = Math.min(3, Math.floor(s));
-  return base + partner(k, i) * bend(s - k);
+  const middle = i === 1 || i === 2;
+  return base + partner(k, i) * bend(s - k, middle && k > 0, middle && k < 3);
 };
 
 /** Sweeps the strip along four rails. Width and height stay in the shader, so they can follow the zoom. */
@@ -206,6 +213,17 @@ void main(){
     if(row==0.0){ vec2 e=waveAt(i,p.x); float h=uWidth*0.9; glow+=vec3(1.0,0.20,0.035)*dot(e,e)*h*h/(d*d+h*h); }
   }
   c*=mix(0.45,1.0,smoothstep(uWidth*0.4,uWidth*2.2,near));
+  // Polishing wants every spot of the wafer equally dense, so empty glass is filled with idle squares.
+  float fine=smoothstep(0.034,0.014,uPixel);
+  if(near>0.13&&fine>0.0){
+    vec2 cell=(floor(q/0.105)+0.5)*0.105, e=abs(q-cell); float free=9.0;
+    for(float i=0.0;i<4.0;i++) free=min(free,abs(cell.y-railY(cell.x,i)));
+    float aa=max(uPixel*0.9,0.0015), s=max(e.x,e.y);
+    float keep=fine*step(0.225,free)*step(1.5,length((cell-vec2(-1.72,-1.26))/vec2(0.62,0.10)));
+    float square=smoothstep(0.031+aa,0.031-aa,s);
+    c*=1.0-0.42*keep*smoothstep(0.031+aa,0.031-aa,max(e.x,abs(q.y-cell.y+0.010)))*(1.0-square);
+    c=mix(c,c*1.34+cold(seen)*0.022,keep*square);
+  }
   vec2 at=(p-vec2(-2.38,-1.30))/vec2(1.32,0.0825);
   if(at.x>0.0&&at.x<1.0&&at.y>0.0&&at.y<1.0)
     c=mix(c,room(R,0.3)*vec3(0.62,0.46,0.20)+vec3(0.10,0.07,0.02),texture2D(uText,at).a);

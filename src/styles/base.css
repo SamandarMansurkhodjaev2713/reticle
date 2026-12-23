@@ -162,16 +162,50 @@ sub {
     Arial,
     sans-serif;
   text-align: left;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
+  text-decoration: none;
   cursor: pointer;
 }
-.link:hover {
-  text-decoration-thickness: 5px;
+/*
+ * Under a pointer or the keyboard's focus `--over` is 1. A finger does not hover, and iOS would leave
+ * the last thing it touched lit, so on glass only the press itself answers. Leaving is quicker than arriving.
+ */
+:is(.mark, .link, .dial, .pages a) {
+  --over: 0;
+  --time: 0.14s;
+  --curve: ease-in;
+}
+:is(.mark, .link, .dial, .pages a):focus-visible {
+  --over: 1;
+  --time: 0.26s;
+  --curve: cubic-bezier(0.35, 0, 0.25, 1);
+}
+@media (hover: hover) {
+  :is(.mark, .link, .dial, .pages a):hover {
+    --over: 1;
+    --time: 0.26s;
+    --curve: cubic-bezier(0.35, 0, 0.25, 1);
+  }
 }
 
-/* Alignment mark. The corners close on the target; pressing exposes it for 80 ms. */
+/* A fine line and a heavy one, as on a mask: the heavy one is drawn along the fine one. */
+.link,
+.pages a:not([aria-current]) {
+  background:
+    linear-gradient(currentColor, currentColor) 0 calc(50% + 0.82em) / 100% 2px no-repeat,
+    linear-gradient(currentColor, currentColor) 0 calc(50% + 0.82em) / calc(var(--over) * 100%) 5px
+      no-repeat;
+  transition: background-size var(--time) var(--curve);
+}
+:is(.link, .pages a):active {
+  --over: 1;
+  --time: 0.06s;
+}
+
+/*
+ * Alignment mark. The corners close on the target and a slot of light crosses it, leaving it exposed:
+ * black for yellow, yellow for black. The page's yellow in `difference` does exactly that swap,
+ * so only transforms move. Pressing is the flash itself.
+ */
 .mark {
   position: relative;
   display: inline-flex;
@@ -180,8 +214,10 @@ sub {
   min-height: 56px;
   padding: 6px 26px;
   border: 0;
-  background: none;
-  color: inherit;
+  background: var(--yellow);
+  color: var(--black);
+  isolation: isolate;
+  overflow: clip;
   font:
     800 19px/1.1 Mona,
     Commissioner,
@@ -194,12 +230,41 @@ sub {
 .mark .short {
   display: none;
 }
+.mark::before,
+.mark::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(calc((var(--over) - 1) * 101%));
+  transition: transform var(--time) var(--curve);
+  pointer-events: none;
+}
+.mark::after {
+  background: var(--yellow);
+  mix-blend-mode: difference;
+}
+/* the slot of light runs ahead of the exposed part and leaves through the far edge */
+.mark::before {
+  z-index: 1;
+  background: linear-gradient(90deg, transparent calc(100% - 7px), #fff 0);
+  transform: translateX(calc((var(--over) - 1) * 101% + var(--over) * 8px));
+}
+/* the flash: in the same frame as the finger */
+.mark:active,
+.mark.exposed {
+  background: #fff;
+}
+.mark:active::after,
+.mark.exposed::after {
+  opacity: 0;
+}
 .mark i {
   position: absolute;
   width: 15px;
   height: 15px;
   border: 0 solid currentColor;
-  transition: translate 0.18s var(--snap);
+  translate: calc(var(--x) * var(--over)) calc(var(--y) * var(--over));
+  transition: translate var(--time) var(--curve);
 }
 .mark i:nth-child(1) {
   left: 0;
@@ -229,34 +294,38 @@ sub {
   --x: 7px;
   --y: -7px;
 }
-.mark:is(:hover, :focus-visible) i {
-  translate: var(--x) var(--y);
+/* waiting: the stepper goes on, field after field */
+.mark[aria-busy='true']::after {
+  right: 75%;
+  transform: none;
+  transition: none;
+  animation: fields 0.8s steps(4, jump-none) infinite;
 }
-.mark.exposed {
-  animation: expose 80ms steps(1);
+.mark[aria-busy='true']::before {
+  display: none;
 }
-@keyframes expose {
-  0% {
-    background: #fff;
-    color: var(--black);
+@keyframes fields {
+  to {
+    transform: translateX(300%);
   }
 }
-.mark[aria-busy='true'] i {
-  animation: scan 0.8s linear infinite;
+/* the layers did not line up: the marks slip and come back */
+.mark.missed i {
+  animation: slip 0.3s ease-out;
+}
+@keyframes slip {
+  20% {
+    translate: 8px 3px;
+  }
+  45% {
+    translate: -5px -2px;
+  }
+  70% {
+    translate: 3px 1px;
+  }
 }
 .mark[aria-disabled='true'] i {
   translate: calc(var(--x) * -0.7) calc(var(--y) * -0.7);
-}
-@keyframes scan {
-  25% {
-    translate: 8px 0;
-  }
-  50% {
-    translate: 8px 8px;
-  }
-  75% {
-    translate: 0 8px;
-  }
 }
 
 .top {
@@ -287,6 +356,26 @@ html:not([data-page='home']) .top {
   letter-spacing: -0.04em;
   text-decoration: none;
 }
+/* the name hunts for focus once */
+.word:focus-visible {
+  animation: hunt 0.34s ease-out;
+}
+@media (hover: hover) {
+  .word:hover {
+    animation: hunt 0.34s ease-out;
+  }
+}
+@keyframes hunt {
+  30% {
+    filter: blur(3px);
+  }
+  60% {
+    filter: blur(0);
+  }
+  80% {
+    filter: blur(1px);
+  }
+}
 .say {
   position: absolute;
   width: 1px;
@@ -305,13 +394,6 @@ html:not([data-page='home']) .top {
   align-items: center;
   min-height: 44px;
   font-weight: 650;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
-}
-.pages a:hover {
-  text-decoration-thickness: 5px;
-}
-.pages [aria-current] {
   text-decoration: none;
 }
 .dial {
@@ -349,10 +431,14 @@ html:not([data-page='home']) .top {
   font-weight: 850;
   text-align: left;
 }
-.dial:hover span {
-  text-decoration: underline;
-  text-decoration-thickness: 3px;
-  text-underline-offset: 5px;
+/* one click of the ring */
+.dial svg {
+  transform: rotate(calc(var(--over) * 36deg)) scale(calc(1 + var(--over) * 0.12));
+  transition: transform var(--time) var(--curve);
+}
+.dial:active svg {
+  transform: rotate(72deg) scale(0.94);
+  transition-duration: 0.08s;
 }
 .foot {
   position: relative;

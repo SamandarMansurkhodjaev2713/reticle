@@ -92,18 +92,20 @@ ${field('use', f.use, '<textarea id="use" name="use" rows="3" aria-describedby="
 
 function home(c: Context): string {
   const { t } = c;
+  const pass = (text: string): string => `<p class="pass">${text}</p>`;
   const station = (i: number, body: string, picture: string): string =>
     `<section class="station" id="${STATIONS[i]?.id ?? ''}" data-station="${i}">${picture}<div class="words">${body}</div></section>`;
   return `<div class="eye" aria-hidden="true"><canvas></canvas><div class="poster"></div>${scale()}<div class="cross"></div><div class="bar"><i></i><span></span></div></div>
 <div class="hand" aria-hidden="true"></div>
 <div class="tags" aria-hidden="true">${t.chip.tags.map((s) => `<span>${s}</span>`).join('')}</div>
+<div class="dims" aria-hidden="true"><svg><path/></svg><span>${t.waveguide.wide}</span><span>${t.waveguide.high}</span></div>
 <main id="main">
 ${station(0, `<h1>${t.wafer.title}</h1><p class="lead">${t.wafer.lead}</p><p class="small lamp"><span class="mouse">${t.wafer.lamp}</span><span class="touch">${t.wafer.lampTouch}</span></p><button type="button" class="link tilt" data-tilt hidden>${t.wafer.tilt}</button>`, still(c, 'wafer', t.wafer.alt, true))}
-${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p>`, still(c, 'chip', t.chip.alt))}
-${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead">${t.mesh.lead}</p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg><span class="end" aria-hidden="true">a</span><span class="end" aria-hidden="true">b</span>`, still(c, 'mesh', t.mesh.alt))}
-${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> ${t.waveguide.note}</p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p>`, `<p class="pass">${t.waveguide.pass}</p>${still(c, 'waveguide', t.waveguide.alt)}`)}
-${station(4, `<h2>${t.crystal.title}</h2><p class="lead">${t.crystal.lead}</p><p class="small note">${t.crystal.note}</p>`, still(c, 'crystal', t.crystal.alt))}
-${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead}</p><p class="row">${mark('#request', t.nav.request)}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, still(c, 'kit', t.kit.alt))}
+${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p>`, pass(t.chip.pass) + still(c, 'chip', t.chip.alt))}
+${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead">${t.mesh.lead}</p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg><span class="end" aria-hidden="true">a</span><span class="end" aria-hidden="true">b</span>`, pass(t.mesh.pass) + still(c, 'mesh', t.mesh.alt))}
+${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> ${t.waveguide.note}</p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p>`, pass(t.waveguide.pass) + still(c, 'waveguide', t.waveguide.alt))}
+${station(4, `<h2>${t.crystal.title}</h2><p class="lead">${t.crystal.lead}</p><p class="small note">${t.crystal.note}</p>`, pass(t.crystal.pass) + still(c, 'crystal', t.crystal.alt))}
+${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead}</p><p class="row">${mark('#request', t.nav.request)}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, pass(t.kit.pass) + still(c, 'kit', t.kit.alt))}
 <div class="turntable" role="slider" tabindex="0" aria-label="${t.kit.turn}" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" hidden></div>
 <section class="last" id="request">${form(c, 2)}</section>
 </main>${footer(c)}`;

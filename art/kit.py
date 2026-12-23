@@ -3,7 +3,7 @@
 blender -b -P art/kit.py -- [draft]
 Writes art/kit.blend, public/models/kit-raw.glb and the baked light (.work/*.npy).
 Light is baked because the visitor orbits the camera and never moves the kit."""
-import bpy, math, os, random, sys
+import bpy, json, math, os, random, sys
 import numpy as np
 from mathutils import Vector
 
@@ -12,7 +12,7 @@ WORK = os.path.join(HERE, '..', '.work')
 os.makedirs(WORK, exist_ok=True)
 DRAFT = 'draft' in sys.argv
 SIZE = 1024 if DRAFT else 2048
-SPP = 24 if DRAFT else 192
+SPP = 24 if DRAFT else 160
 R = random.Random(4)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -46,7 +46,9 @@ M = {
     'board': mat('board', '#0f1512', .38), 'gold': mat('gold', '#dba94a', .26, 1.),
     'ceramic': mat('ceramic', '#e9e4d8', .55), 'plastic': mat('plastic', '#111114', .5),
     'fibre': mat('fibre', '#f5b800', .36), 'white': mat('white', '#efefec', .45),
-    'green': mat('green', '#1f8f5a', .42), 'silk': mat('silk', '#d9d9d2', .7),
+    'green': mat('green', '#1f8f5a', .42),
+    'laminate': mat('laminate', '#14251c', .45), 'nickel': mat('nickel', '#b4b2ab', .34, 1.),
+    'ferrite': mat('ferrite', '#2b2b2d', .72), 'lamp': mat('lamp', '#e6efe6', .3), 'solder': mat('solder', '#b9bcc0', .36, 1.), 'rubber': mat('rubber', '#0c0c0d', .85),
     'glass': mat('glass', '#b9c4c4', .12), 'tan': mat('tan', '#a5743f', .6), 'die': mat('die', '#3a3d44', .2, 1.),
 }
 PARTS = []
@@ -92,7 +94,7 @@ def cyl(loc, rad, h, m, r=0., rot=(0, 0, 0), v=32, top=None):
     return add(o, m)
 
 
-def plate(w, h, d, rad, m, z, hole=None, r=.006, y=0., seg=10):
+def plate(w, h, d, rad, m, z, hole=None, r=.006, y=0., seg=16):
     """Rounded plate, optionally with a rectangular window: real parts are milled, not cubes."""
     def ring(w, h, rad):
         out = []
@@ -104,7 +106,7 @@ def plate(w, h, d, rad, m, z, hole=None, r=.006, y=0., seg=10):
         return out
     c = bpy.data.curves.new('p', 'CURVE')
     c.dimensions, c.fill_mode, c.extrude = '2D', 'BOTH', d / 2 - r
-    c.bevel_depth, c.bevel_resolution, c.offset = r, 1, -r
+    c.bevel_depth, c.bevel_resolution, c.offset = r, 2, -r
     for pts in [ring(w, h, rad)] + ([ring(*hole)] if hole else []):
         s = c.splines.new('POLY')
         s.points.add(len(pts) - 1)
@@ -130,43 +132,22 @@ def wire(pts, m, rad, res=8, bev=2):
     return add(o, m)
 
 
-def text(s, loc, size, m='silk', rot=0.):
-    c = bpy.data.curves.new('t', 'FONT')
-    c.body, c.size, c.extrude, c.resolution_u = s, size, .0006, 2
-    o = bpy.data.objects.new('t', c)
-    o.location, o.rotation_euler = loc, (0, 0, rot)
-    bpy.context.collection.objects.link(o)
-    return add(o, m)
-
-
 # housing: milled tray, rubber feet, four M3 screws with hex sockets
-plate(2.6, 1.8, .17, .10, 'anodised', .115, r=.012)
-plate(2.6, 1.8, .05, .10, 'anodised', .215, hole=(2.44, 1.64, .05), r=.007)
+plate(2.6, 1.8, .155, .10, 'anodised', .1075, r=.012)
+# the lid ring sits on the tray with a 0.4 mm shadow gap, as two milled parts do
+plate(2.57, 1.77, .012, .088, 'rubber', .188, r=.001)
+plate(2.6, 1.8, .05, .10, 'anodised', .215, hole=(2.44, 1.64, .05), r=.009)
+for y in [-.30 + .06 * k for k in range(11)]:  # air slots in the short side, over the heatsink
+    box((1.3005, y + .28, .105), (.004, .018, .07), 'rubber', .0015, 1)
 for x in (-1.14, 1.14):
     for y in (-.74, .74):
-        cyl((x, y, .015), .09, .03, 'plastic', .004)
-        cyl((x, y, .236), .031, .026, 'alu', .006)
-        cyl((x, y, .2495), .015, .002, 'plastic', v=6)
+        cyl((x, y, .015), .09, .03, 'rubber', .008, v=40)
+        # M3 button head on a washer: the socket is a real hole, not a black dot
+        cyl((x, y, .2185), .036, .005, 'alu', .0015, v=40)
+        cyl((x, y, .231), .0275, .021, 'alu', .008, v=40)
+        cyl((x, y, .2417), .0125, .0016, 'rubber', v=6)
 plate(2.42, 1.62, .016, .045, 'board', .208, r=.002)
 T = .216  # board surface
-
-# traces fan out from the socket at right angles with 45 degree corners, as a router would leave them
-for i in range(44):
-    a = -.30 + .0186 * (i // 2)
-    s = 1 if i % 2 else -1
-    x1, dy = R.uniform(.82, 1.08), a * 1.35
-    xb = .49 + (.31 - abs(a)) * .42  # outer traces turn first, so none of them cross
-    w = .0055
-    wire_y = a + dy
-    box((s * (.42 + xb) / 2, a, T + .0006), (xb - .42, w, .0012), 'gold')
-    L = abs(dy) * math.sqrt(2)
-    if L > .002:
-        box((s * (xb + abs(dy) / 2), a + dy / 2, T + .0006), (L, w, .0012), 'gold',
-            rot=(0, 0, math.atan2(dy, s * abs(dy))))
-    x0 = xb + abs(dy)
-    if x1 > x0:
-        box((s * (x0 + x1) / 2, wire_y, T + .0006), (x1 - x0, w, .0012), 'gold')
-    cyl((s * max(x1, x0), wire_y, T + .001), .011, .002, 'gold', v=14)
 
 # socket: moulded frame, ceramic package, gold land pattern, latch bars
 plate(.90, .84, .05, .03, 'plastic', .243, r=.006)
@@ -175,6 +156,10 @@ for s in (-1, 1):
     box((s * .405, 0, .318), (.045, .52, .016), 'alu', .005)
     cyl((s * .405, -.30, .318), .018, .05, 'alu', .004, v=20)
     cyl((s * .405, .30, .318), .018, .05, 'alu', .004, v=20)
+for x in (-.415, .415):
+    for y in (-.385, .385):
+        cyl((x, y, .3125), .019, .006, 'alu', .002, v=28)
+        cyl((x, y, .3158), .0085, .0008, 'rubber', v=6)
 plate(.66, .60, .036, .012, 'ceramic', .286, r=.004)
 plate(.40, .34, .012, .008, 'ceramic', .305, hole=(.31, .25, .006), r=.0015)
 P = .3045
@@ -210,29 +195,89 @@ for i in range(8):
     cyl((-2.475, ey, .070), .030, .04, 'alu', .003, rot=rot, v=24)
     cyl((-2.53, ey, .070), .0125, .09, 'white', .002, rot=rot, v=20)
 
-# heatsink, drivers with gull-wing leads, passives
-box((.90, .47, .235), (.50, .44, .026), 'alu', .004)
+# heatsink on spring clips
+box((.90, .47, .235), (.50, .44, .026), 'anodised', .004)
 for i in range(13):
-    box((.67 + i * .0383, .47, .325), (.010, .43, .16), 'alu', .002, 1)
-for x, y, a, b in ((.70, -.12, .21, .21), (1.02, -.12, .15, .19), (.68, -.52, .26, .13), (-.78, -.56, .20, .20), (-.44, -.62, .13, .13), (.22, -.62, .18, .13), (-.80, .58, .24, .16)):
-    box((x, y, .243), (a, b, .040), 'plastic', .005)
-    cyl((x - a / 2 + .022, y + b / 2 - .022, .2632), .007, .0012, 'silk', v=14)
-    n = max(5, round(b / .022))
-    for j in range(n):
-        yy = y - b / 2 + b * (j + .5) / n
-        for s in (-1, 1):
-            box((x + s * (a / 2 + .006), yy, .240), (.014, .008, .004), 'alu')
-            box((x + s * (a / 2 + .014), yy, .229), (.004, .008, .024), 'alu')
-            box((x + s * (a / 2 + .023), yy, .2185), (.018, .008, .004), 'alu')
-for i in range(54):
-    x, y = R.uniform(-1.1, 1.1), R.choice([-.74, -.40, .72, .40, -.34, .66]) + R.uniform(-.02, .02)
-    if abs(x) < .5 and abs(y) < .46 or (x > .6 and .2 < y) or (x > 1.0 and y < -.3):
+    box((.67 + i * .0383, .47, .325), (.010, .43, .16), 'anodised', .003, 2)
+for x, y in ((.665, .265), (1.135, .675)):
+    cyl((x, y, .262), .016, .034, 'alu', .004, v=24)
+
+# Everything soldered down stands where art/board.json says; copper, pads and lettering are drawn from the same file.
+with open(os.path.join(HERE, 'board.json')) as f:
+    LAYOUT = json.load(f)
+
+
+def lead(x, y, dx, dy):
+    """A gull wing: out of the body, down, and along the pad, with solder drawn up at the toe."""
+    along = lambda n, w: (n, w) if dx else (w, n)
+    for d, z, n, h in ((.006, .240, .014, .004), (.014, .229, .004, .024), (.023, .2185, .018, .004)):
+        box((x + dx * d, y + dy * d, z), (*along(n, .008), h), 'alu')
+    box((x + dx * .027, y + dy * .027, .2168), (*along(.030, .0105), .0030), 'solder', .0012, 1)
+
+
+for c in LAYOUT['chips']:
+    x, y, a, b, kind = c['x'], c['y'], c['w'], c['h'], c['kind']
+    if kind == 'lid':  # a flip chip under a stamped nickel lid, on its own small board
+        box((x, y, .226), (a, b, .014), 'laminate', .002)
+        box((x, y, .2385), (a - .025, b - .025, .013), 'nickel', .004, 2)
+        box((x, y, .2505), (a - .075, b - .075, .013), 'nickel', .005, 3)
         continue
-    w = R.choice([.020, .032])
-    m = R.choice(['tan', 'ceramic', 'plastic'])
-    box((x, y, .2235), (w * .56, w * .5, .013), m, .001, 1)
+    if kind == 'qfn':
+        box((x, y, .2255), (a, b, .017), 'plastic', .002)
+        continue
+    box((x, y, .243), (a, b, .040), 'plastic', .005)
+    cyl((x - a / 2 + .022, y + b / 2 - .022, .2628), .0065, .001, 'rubber', v=20)
+    if kind in ('qfp', 'soic'):
+        n = 11 if kind == 'qfp' else 9
+        for j in range(n):
+            for s in (-1, 1):
+                lead(x + s * a / 2, y + ((j + .5) / n - .5) * b, s, 0)
+    if kind in ('qfp', 'soicv'):
+        n = 11 if kind == 'qfp' else round(a / .021)
+        for j in range(n):
+            for s in (-1, 1):
+                lead(x + ((j + .5) / n - .5) * a, y + s * b / 2, 0, s)
+for _, x, y in LAYOUT['coils']:  # moulded chokes
+    box((x, y, .2345), (.066, .066, .034), 'ferrite', .007, 3)
     for s in (-1, 1):
-        box((x + s * w * .38, y, .2235), (w * .24, w * .52, .0135), 'alu', .001, 1)
+        box((x + s * .034, y, .2225), (.010, .042, .012), 'solder', .002, 1)
+for _, x, y in LAYOUT['cans']:  # aluminium electrolytics on a moulded foot, with a rolled groove near the bottom
+    box((x, y, .2215), (.066, .066, .011), 'plastic', .003, 1)
+    cyl((x, y, .2345), .0305, .015, 'alu', .003, v=36)
+    cyl((x, y, .2435), .0285, .006, 'alu', v=36)
+    cyl((x, y, .2635), .0305, .037, 'alu', .004, v=36)
+    for s in (-1, 1):
+        box((x + s * .038, y, .2175), (.018, .012, .003), 'solder', .001, 1)
+for _, x, y in LAYOUT['crystals']:
+    box((x, y, .2195), (.074, .053, .007), 'ceramic', .001, 1)
+    box((x, y, .2265), (.068, .047, .009), 'nickel', .003, 2)
+for _, x, y, k in LAYOUT['headers']:
+    box((x, y, .2285), (k * .0254, .0508, .025), 'plastic', .002, 1)
+    for i in range(k):
+        for s in (-1, 1):
+            box((x + (i - (k - 1) / 2) * .0254, y + s * .0127, .2645), (.0064, .0064, .058), 'gold', .0014, 1)
+for _, x, y in LAYOUT['buttons']:
+    box((x, y, .2235), (.060, .060, .015), 'plastic', .002, 1)
+    box((x, y, .2325), (.060, .060, .003), 'alu', .001, 1)
+    cyl((x, y, .239), .0175, .012, 'plastic', .002, v=28)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            box((x + s * .036, y + t * .022, .2185), (.016, .008, .005), 'solder', .001, 1)
+for i, (_, x, y) in enumerate(LAYOUT['lamps']):
+    box((x, y, .2195), (.011, .021, .007), 'white', .001, 1)
+    box((x, y, .2235), (.0095, .011, .005), 'lamp', .0015, 2)
+for r in LAYOUT['rows']:
+    (ax, ay), (bx, by), n, w = r['from'], r['to'], r['n'], r['size']
+    for i in range(n):
+        x, y = ax + (bx - ax) * i / (n - 1), ay + (by - ay) * i / (n - 1)
+        along = (lambda p, q: (q, p)) if r['turn'] else (lambda p, q: (p, q))
+        h = w * (.55 if r['ref'] == 'C' else .32)
+        box((x, y, T + .001 + h / 2), (*along(w * .60, w * .52), h), 'tan' if r['ref'] == 'C' else 'plastic', .0008, 1)
+        for s in (-1, 1):
+            dx, dy = along(s * w * .39, 0)
+            box((x + dx, y + dy, T + .001 + h / 2), (*along(w * .24, w * .54), h * 1.04), 'alu', .0008, 1)
+            dx, dy = along(s * w * .54, 0)  # solder climbs the end cap
+            box((x + dx, y + dy, T + .0025), (*along(w * .18, w * .50), .005), 'solder', .0022, 1)
 # USB-C: a drawn steel shell with a tongue in it
 u = plate(.090, .034, .075, .0165, 'alu', 0, hole=(.080, .025, .0122), r=.001)
 u.rotation_euler, u.location = (math.pi / 2, 0, math.pi / 2), (1.205, -.42, .2375)
@@ -245,11 +290,6 @@ for y in (-.60, -.70):  # two SMA jacks for the clock
     cyl((1.24, y, .245), .028, .10, 'gold', rot=rot, v=24)
     cyl((1.2915, y, .245), .020, .002, 'white', rot=rot, v=20)
     cyl((1.294, y, .245), .006, .010, 'gold', rot=rot, v=12)
-text('RETICLE', (-.34, .56, T), .15)
-text('DK-1  1550 nm', (-.33, .49, T), .05)
-text('CLK', (1.02, -.76, T), .040)
-text('IN 1-8', (-1.10, .32, T), .040)
-
 # one object, one light map
 bpy.ops.object.select_all(action='DESELECT')
 for o in PARTS:
@@ -268,9 +308,13 @@ bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=.0008, area
 bpy.ops.object.mode_set(mode='OBJECT')
 print('TRIS', sum(len(p.vertices) - 2 for p in kit.data.polygons))
 
-bpy.ops.mesh.primitive_plane_add(size=1, location=(-.4, 0, 0))
+# a wide sheet for the bounce, and a finer one on it that keeps the shadow
+bpy.ops.mesh.primitive_plane_add(size=9, location=(-.4, 0, -.002))
+sheet = bpy.context.object
+sheet.data.materials.append(mat('sheet', '#ffd400', .8))
+bpy.ops.mesh.primitive_plane_add(size=1, location=(-.55, -.05, 0))
 table = bpy.context.object
-table.scale = (7, 5, 1)
+table.scale = (5, 3, 1)
 bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 table.name = 'table'
 table.data.materials.append(mat('table', '#ffd400', .8))
@@ -278,8 +322,8 @@ table.data.materials.append(mat('table', '#ffd400', .8))
 w = bpy.data.worlds.new('room')
 S.world = w
 w.use_nodes = True
-w.node_tree.nodes['Background'].inputs[0].default_value = (1., .80, .30, 1)
-w.node_tree.nodes['Background'].inputs[1].default_value = .55
+w.node_tree.nodes['Background'].inputs[0].default_value = (1., .94, .82, 1)
+w.node_tree.nodes['Background'].inputs[1].default_value = .50
 L = bpy.data.lights.new('panel', 'AREA')
 L.shape, L.size, L.size_y, L.energy, L.color = 'RECTANGLE', 1.6, 1.0, 95, (1, .95, .84)
 key = bpy.data.objects.new('panel', L)
@@ -315,9 +359,9 @@ for m in M.values():
     keep[m.name] = p.inputs['Metallic'].default_value
     p.inputs['Metallic'].default_value = 0
 bake(kit, SIZE, 'light')
-bake(table, 1024, 'table')
+bake(table, 2048, 'table')
 kit.hide_render = True
-bake(table, 1024, 'table-clear')
+bake(table, 2048, 'table-clear')
 kit.hide_render = False
 for m in M.values():
     m.node_tree.nodes['Principled BSDF'].inputs['Metallic'].default_value = keep[m.name]
@@ -348,5 +392,8 @@ scale = float(np.percentile(light[light.sum(2) > 0], 99.7))
 x = np.clip(light / scale, 0, 1)
 ppm('light', np.where(x <= .0031308, x * 12.92, 1.055 * np.power(x, 1 / 2.4) - .055))
 shade = np.load(os.path.join(WORK, 'table.npy')) / np.maximum(np.load(os.path.join(WORK, 'table-clear.npy')), 1e-4)
+shade = shade.mean(2, keepdims=True)
+for axis in (0, 1):  # the last of the noise
+    shade = .25 * np.roll(shade, 1, axis) + .5 * shade + .25 * np.roll(shade, -1, axis)
 ppm('shade', np.repeat(np.clip(shade.mean(2, keepdims=True), 0, 1), 3, 2))
 print('LIGHT SCALE', scale)

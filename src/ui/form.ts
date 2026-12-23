@@ -58,6 +58,11 @@ export function request(): void {
     button.setAttribute('aria-busy', String(on));
     if (label) label.textContent = on ? (button.dataset['busy'] ?? idle) : idle;
   };
+  /** The marks on the button slip out of line: this exposure did not take. */
+  const miss = (): void => {
+    button.classList.add('missed');
+    window.setTimeout(() => button.classList.remove('missed'), 320);
+  };
   const flip = (sent: boolean): void => {
     ask.hidden = sent;
     done.hidden = !sent;
@@ -85,6 +90,7 @@ export function request(): void {
     failed.textContent = '';
     const wrong = FIELDS.filter((f) => !check(f));
     if (wrong[0]) {
+      miss();
       control(wrong[0])?.focus();
       return;
     }
@@ -94,6 +100,7 @@ export function request(): void {
       const fail = $<HTMLInputElement>('[name=fail]', form);
       if (fail?.checked) {
         fail.checked = false;
+        miss();
         failed.textContent = errors.send;
         failed.focus();
         return;

@@ -91,14 +91,18 @@ void main(){
     // the etch leaves fine vertical curtains on the side walls, as straight as the resist above them
     if(!face&&n.z<0.5) c*=0.72+0.56*noise(vec2(p.x*85.0,p.z*2.0));
     if(face){
-      // a cleaved face is never flat: terraces a few planes high, finer the closer you look
+      // A cleaved crystal is never flat: the crack climbs from plane to plane and leaves river lines,
+      // terraces a few atoms high with one bright edge each. The closer you look, the finer the next set.
       float relief=0.0, near=smoothstep(0.0018,0.0006,uPixel);
       for(float k=0.0;k<4.0;k++){
-        float s=0.016/pow(3.4,k), see=smoothstep(uPixel*2.0,uPixel*9.0,s)*(1.0-smoothstep(0.10,0.45,s/(uPixel*700.0))*0.6);
-        vec2 h=vec2(p.y*0.16+p.z*0.10,p.z)/s; float e=0.35;
-        relief+=near*see*(smoothstep(0.42,0.58,noise(h+vec2(e,e)+k*7.0))-smoothstep(0.42,0.58,noise(h+k*7.0)));
+        float s=0.021/pow(3.3,k), turn=0.62+0.17*k, thin=uPixel*1.6/s;
+        float see=smoothstep(uPixel*3.0,uPixel*11.0,s)*(1.0-smoothstep(0.12,0.55,s/(uPixel*700.0))*0.7);
+        float climb=(p.z*cos(turn)+p.y*sin(turn))/s+1.7*noise(p.yz/s*0.42+k*7.0)+0.25*noise(p.yz/s*1.9+k*3.0);
+        float r=fract(climb), height=hash(vec2(floor(climb),k+1.0));
+        float edge=smoothstep(thin,0.0,r)+smoothstep(1.0-thin,1.0,r);
+        relief+=near*see*(0.95*edge*height-0.34*smoothstep(0.0,0.42,0.42-r)*height+0.30*(height-0.5));
       }
-      c=(c+vec3(0.075,0.072,0.068)*smoothstep(0.02,0.004,uPixel))*clamp(1.0+relief*0.42,0.45,1.7);
+      c=(c+vec3(0.075,0.072,0.068)*smoothstep(0.02,0.004,uPixel))*clamp(1.0+relief*0.62,0.40,2.2);
       // (110) planes: the paired columns an electron microscope shows
       vec2 s=vec2(p.y-HW,p.z-0.11)*1000.0; float px=uPixel*1000.0, see=smoothstep(0.10,0.03,px);
       if(see>0.0){
@@ -111,7 +115,9 @@ void main(){
       }
     }
     c*=1.0-0.75*min(1.0,q)*(1.0-uDeep);
-    c+=infrared(q)*(face?1.0-0.93*uDeep:0.8);
+    // this close the lamp is an electron beam: steel grey, every terrace with a lit edge
+    c*=1.0+uDeep*1.15;
+    c+=infrared(q)*(face?1.0-0.996*uDeep:0.8);
   }
   // The floor the strip stands on: grown glass below, deposited glass above, and a seam between them.
   if(d.z<0.0&&o.z>0.0){
@@ -122,11 +128,19 @@ void main(){
       vec3 ground=cold(room(reflect(d,vec3(0,0,1)),0.35))*(0.085+0.035*noise(p.xy*7.0));
       // the evanescent field reaches this far and is scattered by the seam
       c=c*0.80+ground*mix(0.18,1.0,contact)+infrared(exp(-off*9.0)*wave(p.x)*uPower*0.34)*(1.0-uDeep);
+      c*=1.0-0.62*uDeep;
     }
   }
   if(front&&!base&&t>1e-5){
     float line=smoothstep(uPixel*1.8,0.0,abs(o.z));
-    float curtain=0.90+0.20*noise(vec2(o.y*26.0,o.z*0.9));
+    // The ion beam that cut this face came from above. Whatever it met on the way left a streak below:
+    // broad ones everywhere, and a sheaf of sharp ones hanging from the edges of the strip.
+    float below=max(-o.z,0.0), under=exp(-pow(max(abs(o.y)-HW,0.0)*7.0,2.0));
+    float broad=noise(vec2(o.y*9.0,o.z*0.35)), sharp=noise(vec2(o.y*64.0,o.z*0.8)), hair=noise(vec2(o.y*210.0+3.0,o.z*1.6));
+    float streak=(broad-0.5)*0.42+(sharp-0.5)*(0.26+0.50*under*exp(-below*0.9))+(hair-0.5)*0.16*smoothstep(0.006,0.002,uPixel);
+    float curtain=1.0+streak*(o.z<0.0?1.0:0.45);
+    // grown glass is a shade denser near the seam, and the deeper it goes the less of the lamp comes back
+    curtain*=o.z<0.0?mix(1.16,0.70,smoothstep(0.0,1.5,below)):1.0;
     c=c*(o.z<0.0?0.82:1.0)*curtain+vec3(0.11,0.12,0.14)*line*0.9*(1.0-uDeep);
   }
   // Beer-Lambert: a whisper of grey in the oxide
@@ -139,7 +153,7 @@ void main(){
   if(s1>s0){ float st=(s1-s0)/26.0, j=hash(gl_FragCoord.xy);
     for(int i=0;i<26;i++){ vec3 p=o+d*(s0+(float(i)+j)*st); haze+=mode(p.yz)*wave(p.x)*st; } }
   float deep=1.0-uDeep*0.25;
-  c+=infrared(min(haze*uPower*1.3,1.4))*0.8*mix(1.0,0.10,uDeep);
+  c+=infrared(min(haze*uPower*1.3,1.4))*0.8*mix(1.0,0.008,uDeep);
   if(front&&!base&&t>1e-5) c+=infrared(mode(o.yz)*wave(0.0)*uPower)*0.30*(1.0-0.8*uDeep);
   c=c*deep+sheen*(1.0-uDeep);
   if(front) c+=vec3(1.0,0.75,0.2)*smoothstep(uPixel*2.5,0.0,abs(o.z-${TOP.toFixed(1)}))*0.35*(1.0-uDeep);
@@ -162,7 +176,7 @@ void main(){
       const y = light.trace.outputs[light.brightest()] ?? 0;
       uniforms.uPower.value = y * y;
       uniforms.uGone.value = smooth(-7.6, -8.25, z);
-      uniforms.uDeep.value = smooth(-6.6, -7.9, z);
+      uniforms.uDeep.value = smooth(-6.5, -7.35, z);
     },
   };
 }

@@ -8,9 +8,10 @@ import {
   PlaneGeometry,
   Scene,
   SphereGeometry,
+  type Texture,
   Vector3,
 } from 'three';
-import { DIE, RAIL } from '../glsl';
+import { DIE, PRINTED, RAIL } from '../glsl';
 import { makeShared, physical, PLAIN_VERTEX, surface, tapered } from '../material';
 import { smooth } from '../../motion/curves';
 import { engraving } from '../engraving';
@@ -20,12 +21,12 @@ import type { LightField } from '../light';
 const mm = 0.1;
 
 /** The printed face of the die: blocks, one laser's splitter tree, the fan-in from 250 um to 62 um, and the mesh itself. */
-const face = (shared: Shared, light: LightField) =>
+const face = (shared: Shared, light: LightField, die: Texture) =>
   surface({
     shared,
-    uniforms: light.uniforms,
+    uniforms: { ...light.uniforms, uDie: { value: die } },
     vertex: PLAIN_VERTEX,
-    chunks: [DIE, RAIL, light.chunk],
+    chunks: [DIE, PRINTED, RAIL, light.chunk],
     fragment: /* glsl */ `
 const float PITCH=0.25;
 // where the splitter tree starts and ends, millimetres
@@ -35,17 +36,11 @@ void main(){
   vec3 V=normalize(cameraPosition-vP), L=normalize(uLamp*30.0-vP);
   vec3 g=block(p), R=reflect(-V,vec3(0,0,1));
   vec3 seen=room(R,0.16), mirror=mix(cold(seen),seen,0.4);
-  // oxide over silicon: interference between its two faces tints the ceiling's reflection
-  float path=0.86+0.10*hash(floor(p/vec2(1.8,2.65)))*step(3.0,abs(p.y));
-  vec3 film=0.5+0.5*cos(6.2832*(path*2.9*V.z/vec3(0.62,0.545,0.45))+vec3(0.0,0.35,0.9));
-  vec3 c=mirror*mix(vec3(0.10,0.09,0.08),film*vec3(0.36,0.27,0.24),0.55)*mix(0.45,0.9,g.z);
-  c+=diffraction(V,L,g,1.0)*(0.35+0.5*g.z)*smoothstep(0.012,0.05,uPixel*10.0);
-  // finer structure inside the electronics
-  if(abs(p.x)<5.4&&abs(p.y)>3.0&&abs(p.y)<8.3){
-    vec2 q=fract(p*vec2(5.0,3.7)); vec2 id=floor(p*vec2(5.0,3.7));
-    float cell=step(0.12,q.x)*step(0.12,q.y);
-    c*=mix(0.55,0.8+0.6*hash(id),cell);
-  }
+  vec2 k=printed(p);
+  // two metals: aluminium pads and rails, and the darker copper of the logic
+  vec3 metal=mix(vec3(0.62,0.44,0.27),vec3(0.95,0.88,0.74),smoothstep(0.55,0.95,k.r));
+  vec3 c=mirror*mix(film(k.g,V.z)*vec3(0.50,0.40,0.46)+0.035,metal,k.r*0.72)*0.80;
+  c+=muted(diffraction(V,L,g,1.0))*(0.10+0.75*k.r)*(0.35+0.5*g.z)*smoothstep(0.012,0.05,uPixel*10.0);
   // 64 rails: laser pitch at the edges, mesh pitch in the middle
   float ax=abs(p.x), pitch=mix(0.062,PITCH,p.x<0.0?smoothstep(4.4,6.9,ax):smoothstep(4.2,8.6,ax));
   float n=31.5-p.y/pitch, i=floor(n+0.5), lit=0.0;
@@ -83,9 +78,6 @@ void main(){
     lit=smoothstep(w+px,w*0.4,best)*min(1.0,0.012/px+0.35);
   }
   c+=infrared(lit)*1.3;
-  // seal ring and scribe edge
-  vec2 e=vec2(13.0,10.0)-abs(p); float edge=min(e.x,e.y);
-  c=mix(c,mirror*vec3(0.75,0.62,0.30),smoothstep(0.05+px,0.05,abs(edge-0.38))*0.8);
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
   });
@@ -105,11 +97,11 @@ function rows(
 }
 
 /** 10^-2 m. One die, 26 x 20 mm. One unit is 10 mm. */
-export function chip(light: LightField): Level {
+export function chip(light: LightField, die: Texture): Level {
   const scene = new Scene();
   const shared = makeShared();
 
-  const top = new Mesh(new PlaneGeometry(2.6, 2), face(shared, light));
+  const top = new Mesh(new PlaneGeometry(2.6, 2), face(shared, light, die));
   scene.add(top);
   const silicon = physical(shared, { color: 0x5b5d63, metalness: 1, roughness: 0.34 });
   const slab = new Mesh(new BoxGeometry(2.6, 2, 0.0775), silicon);

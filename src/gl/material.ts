@@ -15,7 +15,7 @@ import {
   Vector3,
   ZeroFactor,
 } from 'three';
-import { HASH, INFRARED, LENS, ROOM } from './glsl';
+import { HASH, INFRARED, LENS, ROOM, STUDIO } from './glsl';
 import type { Shared } from './types';
 
 export const makeShared = (): Shared => ({
@@ -60,7 +60,7 @@ export const surface = (s: Surface): ShaderMaterial =>
       uniforms: { ...s.shared, ...s.uniforms },
       side: s.bothSides ? DoubleSide : FrontSide,
       vertexShader: `${(s.vertexChunks ?? []).join('\n')}\nvarying vec3 vP; varying vec3 vN; varying float vDepth;\n${s.vertex}`,
-      fragmentShader: `${LENS}${ROOM}${INFRARED}${HASH}${(s.chunks ?? []).join('\n')}
+      fragmentShader: `${LENS}${ROOM}${STUDIO}${INFRARED}${HASH}${(s.chunks ?? []).join('\n')}
 uniform float uTime,uPixel,uFade; varying vec3 vP; varying vec3 vN; varying float vDepth;
 ${s.fragment.replace('void main()', 'void paint()')}
 void main(){ paint(); gl_FragColor.rgb=press(gl_FragColor.rgb); }`,
@@ -81,6 +81,14 @@ void main(){
   vec4 v=viewMatrix*p; vDepth=-v.z; gl_Position=projectionMatrix*v;
 }`;
 
+/** What a material does beyond its flat numbers, written for the point `vSpot`, in level units. */
+export interface Finish {
+  uniforms?: Record<string, IUniform>;
+  head?: string;
+  /** May change `diffuseColor`, `roughnessFactor`, `metalnessFactor`, `normal` and `totalEmissiveRadiance`. */
+  body?: string;
+}
+
 /**
  * Three's own physical material, taught two things. It writes focus into alpha. And it sees the same
  * room as the hand-written surfaces, as a formula: no reflection map to bake before the first frame,
@@ -89,13 +97,36 @@ void main(){
 export function physical(
   shared: Shared,
   parameters: MeshStandardMaterialParameters,
+  finish: Finish = {},
 ): MeshStandardMaterial {
   const material = dissolve(new MeshStandardMaterial(parameters), shared);
+  // three shares programs between materials whose hooks look alike, and these differ only in their text
+  material.customProgramCacheKey = () => `${finish.head ?? ''}${finish.body ?? ''}`;
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uLens'] = shared.uLens;
     shader.uniforms['uLamp'] = shared.uLamp;
+    shader.uniforms['uPixel'] = shared.uPixel;
+    Object.assign(shader.uniforms, finish.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSpot,vNormalWorld;')
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+#ifdef USE_INSTANCING
+vSpot=(modelMatrix*instanceMatrix*vec4(transformed,1.0)).xyz; vNormalWorld=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*objectNormal);
+#else
+vSpot=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalWorld=normalize(mat3(modelMatrix)*objectNormal);
+#endif`,
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LENS}${ROOM}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\nvarying vec3 vSpot,vNormalWorld; uniform float uPixel;\n${LENS}${ROOM}${STUDIO}${HASH}${finish.head ?? ''}`,
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>\n${finish.body ?? ''}`,
+      )
       .replace(
         '#include <dithering_fragment>',
         '#include <dithering_fragment>\ngl_FragColor = vec4(press(gl_FragColor.rgb), coc(vViewPosition.z));',
@@ -104,12 +135,16 @@ export function physical(
         '#include <lights_fragment_maps>',
         /* glsl */ `
 vec3 seen=normalize(mix(reflect(-geometryViewDir,geometryNormal),geometryNormal,pow2(material.roughness)));
-radiance+=room(inverseTransformDirection(seen,viewMatrix),material.roughness);
 ${
-  // with baked light the room's diffuse part is already in the bake
+  // With baked light the room's diffuse part is already in the bake, and what the bake left dark
+  // is hidden from the lamps, so it must not shine either.
   parameters.lightMap
-    ? 'irradiance+=texture2D(lightMap,vLightMapUv).rgb*lightMapIntensity;'
-    : 'iblIrradiance+=PI*0.8*room(inverseTransformDirection(geometryNormal,viewMatrix),1.0);'
+    ? `vec3 baked=texture2D(lightMap,vLightMapUv).rgb;
+float seenBy=smoothstep(0.0,0.42,dot(baked,vec3(0.33)));
+irradiance+=baked*lightMapIntensity;
+radiance+=studio(inverseTransformDirection(seen,viewMatrix),material.roughness)*mix(0.12,1.0,seenBy);`
+    : `radiance+=room(inverseTransformDirection(seen,viewMatrix),material.roughness);
+irradiance+=PI*0.8*room(inverseTransformDirection(geometryNormal,viewMatrix),1.0);`
 }`,
       );
   };

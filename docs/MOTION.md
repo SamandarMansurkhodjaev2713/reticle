@@ -15,7 +15,11 @@
 | Fibres light up                 | 0.25 s |
 | Kit keeps turning after release | 0.35 s |
 
-**Focus.** Every pixel stores a signed circle of confusion, `aperture × (depth − focus) / depth`. On the way down focus leads the camera by up to 3.5% of the distance, so the next layer sharpens first. Words blur up to 16 px (9 px on a phone) between 0.27 and 0.42 of the way to the next station.
+**Focus.** Every pixel stores a signed circle of confusion, `aperture × (depth − focus) / depth`. On the way down focus leads the camera by up to 3.5% of the distance, so the next layer sharpens first.
+
+**Words are there or they are not.** Scroll only decides which; the change takes a fixed time, 0.24 s to come into focus and 0.14 s to leave, so a page left standing anywhere is never half faded. They appear within 0.17 of a station and go beyond 0.20, and the gap between the two stops a flicker. On the mesh words stand on plates, and plates are exposed by an edge that crosses them. On a flight from the menu only the place it goes to speaks.
+
+**Between two scales one line is said.** It is written from left to right in the same 0.24 s, while the barrel crosses the page, and gives the eye something to compare the scale with.
 
 **Intro, 2.2 s, once a visit.** One search for focus. The shutter closes and the lamp warms up over a single die (0.5 s). The head pulls back 0.6 of a decade to the whole wafer (1.45 s). Focus starts 1.7 beyond, runs past sharp to −0.75, returns to 0.26 and settles at 1.65 s, where the exposure fires and decays in half a second. The heading goes through the same lens. The last frame of the intro is the first frame of the page. Coming back within a visit: 0.42 s of focusing. Any key, touch or wheel jumps to the last frame, without the flash.
 
@@ -23,7 +27,7 @@
 
 **Language, 0.82 s.** A photomask crosses the window in four fields, each scanned the other way, and exposes the page in the other language behind a slot of light. The page is not loaded again: scene, scroll and form stay. A browser without view transitions swaps the text under the same mask at once.
 
-**Button.** Corner marks close in 180 ms. A press exposes it for 80 ms, one step, no fade.
+**Button.** Under the pointer the corner marks close and a slot of light crosses the button in 260 ms, leaving it exposed: black for yellow and yellow for black. It goes back in 140 ms. A press is the flash itself, white, in the frame of the touch. Waiting, the exposed field steps through four positions. A refusal makes the marks slip out of line and return, 300 ms. Links carry a fine line, and a heavy one is drawn along it. The scale button turns its ring by one click. Fingers do not hover, so on glass only the press answers.
 
 **Light in the mesh.** The wave moves along the strips continuously; phase is a soft swell in brightness, never a gap. It runs at 30 frames a second when nothing else moves.
 
@@ -35,13 +39,14 @@
 
 Every pixel of the shared render target costs 44 bytes: 16 for two half-float samples, 8 for their depth, 8 for the resolved picture, 4 for its depth, 8 for the focus pass. Calculated, not read from the driver.
 
-|                  | Computer, 1440 × 900 at 2× | Phone, 390 × 844 at 3× |
-| ---------------- | -------------------------- | ---------------------- |
-| Render targets   | 2.10 Mpx, 92 MB            | 1.01 Mpx, 44 MB        |
-| Baked light      | 2048², 17 MB               | 1024², 4 MB            |
-| Contact shadow   | 768², 2 MB                 | 2 MB                   |
-| Room reflections | 6 MB                       | 6 MB                   |
-| **Total**        | **118 MB**                 | **57 MB**              |
+|                      | Computer, 1440 × 900 at 2×      | Phone, 390 × 844 at 3× |
+| -------------------- | ------------------------------- | ---------------------- |
+| Render targets       | 2.10 Mpx, 92 MB                 | 1.01 Mpx, 44 MB        |
+| Baked light          | 1536², 9 MB                     | 1024², 4 MB            |
+| Contact shadow       | 1152², 1 MB                     | 768², 1 MB             |
+| Drawing of a die     | 1664 × 1280, two channels, 6 MB | 2 MB                   |
+| Drawing of the board | 2560 wide, two channels, 12 MB  | 3 MB                   |
+| **Total**            | **120 MB**                      | **54 MB**              |
 
 The canvas adds 4 bytes a pixel for every buffer the browser keeps: up to 4.2 Mpx on a computer, 2 Mpx on a phone.
 

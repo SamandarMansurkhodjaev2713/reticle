@@ -22,7 +22,8 @@ export class Scene {
   private view: View;
   private readonly small: boolean;
 
-  constructor(context: WebGL2RenderingContext, view: View, inputs: Inputs) {
+  /** `base` is where the site lives, as a full address: the page may change its own while we load. */
+  constructor(context: WebGL2RenderingContext, view: View, inputs: Inputs, base: string) {
     this.small = view.phone || matchMedia('(pointer: coarse)').matches;
     this.stage = new Stage(
       context,
@@ -31,6 +32,7 @@ export class Scene {
         : { pixelRatio: 2, page: 4.2e6, pixels: 2.1e6, samples: 2, taps: 32 },
       inputs,
       !this.small,
+      base,
     );
     this.view = view;
     this.stage.engine.resize(view.width, view.height);
@@ -45,8 +47,8 @@ export class Scene {
     this.stage.setInputs(inputs, free);
   }
 
-  loadBench(base: string): Promise<void> {
-    return this.stage.loadBench(base, this.small ? 1024 : 2048);
+  loadBench(): Promise<void> {
+    return this.stage.loadBench();
   }
 
   /** Get scale `i` ready to appear. Resolves once a first draw of it can no longer drop a frame. */
@@ -84,6 +86,13 @@ export class Scene {
       this.at(shot, 0, 1.9e-3),
       this.at(shot, 10.4e-3, 8.1e-3),
     ];
+  }
+
+  /** The two edges of the sawn strip that get measured: along the foot of its face, and up its far side. */
+  dims(shot: Shot): readonly [Point, Point, Point, Point] {
+    const { x, y } = this.stage.cut;
+    const at = (side: number, up: number): Point => this.at(shot, x, y + side * 1e-9, up * 1e-9);
+    return [at(-225, -48), at(225, -48), at(273, 0), at(273, 220)];
   }
 
   /** Screen positions of the four rails where light enters and leaves the block. */

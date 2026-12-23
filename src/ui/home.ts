@@ -34,10 +34,20 @@ const [MOVING, ALIVE, STILL] = [1, 2, 4];
 /** The intro starts this many powers of ten closer, over one die. */
 const CLOSE = -0.6;
 
+/** Lines said between two scales: from and to, in journey positions. */
+const PASSES = [
+  [0.24, 0.5],
+  [1.24, 1.46],
+  [2.38, 2.74],
+  [3.32, 3.68],
+  [4.26, 4.64],
+] as const;
+/** Seconds a line of text takes to come into focus, and to leave. Time, not scroll: it never hangs half way. */
+const [ARRIVE, LEAVE] = [0.24, 0.14];
+
 /** Sizes the overlay needs. Read together when something changed, never inside a frame. */
 interface Sizes {
   readonly tags: readonly { w: number; h: number }[];
-  readonly head: number;
   /** Bottom of the table, middles of its columns, top of what stands under the block. */
   readonly table: number;
   readonly columns: readonly number[];
@@ -62,7 +72,14 @@ export class Home {
   private readonly barLine = $('.bar i');
   private readonly hand = $('.hand');
   private readonly words = $$('.words');
-  private readonly pass = $('.pass');
+  private readonly passes = $$('.pass');
+  /** How much of every text is shown, the six scales first and then the lines between them. */
+  private readonly shown = new Map<HTMLElement, { now: number; on: boolean }>();
+  private fading = false;
+  private bound = -1;
+  private shownPower = NaN;
+  private readonly dims = $$('.dims span');
+  private readonly dimLines = $('.dims path');
   private readonly tags = $$('.tags span');
   private readonly sections = $$('.station');
   private readonly last = $('.last');
@@ -129,7 +146,14 @@ export class Home {
       },
     });
     // The words paint first; the scene comes as a separate chunk after that frame.
-    requestAnimationFrame(() => requestAnimationFrame(() => void this.load()));
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        this.load().catch(() => {
+          // a picture that did not arrive before the first frame: tell the story without the scene
+          if (!this.scene) this.plain();
+        }),
+      ),
+    );
   }
 
   private async load(): Promise<void> {
@@ -149,7 +173,8 @@ export class Home {
     let scene: Scene;
     try {
       const { Scene } = await import('../gl/scene');
-      scene = new Scene(context, this.view, inputs.get());
+      const base = new URL(russian() ? '../' : './', document.baseURI).href;
+      scene = new Scene(context, this.view, inputs.get(), base);
     } catch {
       this.plain();
       return;
@@ -208,8 +233,7 @@ export class Home {
   private askBench(): void {
     if (this.benchAsked || !this.scene) return;
     this.benchAsked = true;
-    const base = russian() ? '../' : './';
-    this.scene.loadBench(base).then(
+    this.scene.loadBench().then(
       () => this.wake(400),
       () => {
         this.benchAsked = false;
@@ -279,6 +303,7 @@ export class Home {
     this.opening = null;
     this.travel?.kill();
     this.travel = null;
+    this.bound = -1;
   }
 
   private measure(): void {
@@ -304,9 +329,11 @@ export class Home {
     const mesh = this.words[2];
     const table = mesh && $('.outs', mesh);
     const note = mesh && $('.note', mesh);
+    const head = (mesh && $('.head', mesh)?.offsetHeight) ?? 0;
+    // upright, the table hangs below the heading: put it there before asking where it ends
+    this.put(mesh, '--otop', `${head.toFixed(1)}px`);
     this.sizes = {
       tags: this.tags.map((t) => ({ w: t.offsetWidth, h: t.offsetHeight })),
-      head: (mesh && $('.head', mesh)?.offsetHeight) ?? 0,
       table: table ? table.offsetTop + table.offsetHeight : 0,
       columns: table ? $$('li', table).map((c) => c.offsetLeft + c.offsetWidth / 2) : [],
       floor: note?.offsetHeight ? note.offsetTop : ((mesh && $('.play', mesh)?.offsetTop) ?? 0),
@@ -340,6 +367,7 @@ export class Home {
   go(i: number, focus = true): void {
     this.settle();
     const arrive = (): void => {
+      this.bound = -1;
       this.jump(i);
       const heading = $('h1, h2', this.sections[i]);
       if (!focus || !heading) return;
@@ -357,6 +385,7 @@ export class Home {
       return;
     }
     const s = { u: from };
+    this.bound = i;
     this.travel = gsap.to(s, {
       u: i,
       duration: clamp(decades * 0.6, 1.1, 3.4),
@@ -395,6 +424,7 @@ export class Home {
       Math.abs(goal - this.u) > 0.0004 ||
       now < this.awakeUntil ||
       this.opening !== null ||
+      this.fading ||
       turn.vx !== 0 ||
       Math.abs(this.lit - this.litGoal) > 0.004 ||
       Math.hypot(pointer.x - aim.x, pointer.y - aim.y) > 0.004 + sway;
@@ -430,6 +460,7 @@ export class Home {
               : STILL
           : STILL,
       !moving,
+      dt,
     );
     this.budget(gap, now, moving);
     this.rested = !moving;
@@ -468,7 +499,7 @@ export class Home {
     }
   }
 
-  private place(passes = MOVING, still = false): void {
+  private place(passes = MOVING, still = false, dt = 0): void {
     const { u, view, intro } = this;
     const i = Math.min(LAST - 1, Math.floor(u));
     const index = INDEX[view.phone ? 'phone' : 'desk'];
@@ -500,7 +531,7 @@ export class Home {
       if (first) this.eye = first;
     }
     this.barrel(shot, at, spin, still);
-    this.focusWords(past);
+    this.focusWords(past, dt);
     if (shot) this.overlay(shot);
     sound.move(scaleAt(u), 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
     this.arrive(Math.round(u));
@@ -543,33 +574,60 @@ export class Home {
     this.put(this.hand, 'transform', `${spot} scale(${reach.toFixed(3)})`);
   }
 
-  /** The same lens focuses the words: they blur out as they fade. */
-  private focus(w: HTMLElement, show: number, hunting = 0): void {
-    const between = show > 0.02 && show < 0.99;
-    const soft = between ? (1 - show) * (this.view.phone ? 9 : 16) : hunting;
-    this.put(w, '--show', show.toFixed(3));
-    this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
-    this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
+  /**
+   * Text is there or it is not. The scroll only decides which; the change itself takes a fixed time,
+   * so a page left standing anywhere is never half faded. The gap between `on` and `off` stops a flicker.
+   */
+  private reveal(element: HTMLElement, near: boolean, far: boolean, dt: number): number {
+    const state = this.shown.get(element) ?? { now: near ? 1 : 0, on: near };
+    this.shown.set(element, state);
+    if (near) state.on = true;
+    else if (far) state.on = false;
+    const goal = state.on ? 1 : 0;
+    if (calm.matches) state.now = goal;
+    else if (state.on) state.now = Math.min(1, state.now + dt / ARRIVE);
+    else state.now = Math.max(0, state.now - dt / LEAVE);
+    if (state.now !== goal) this.fading = true;
+    return smooth(0, 1, state.now);
   }
 
-  private focusWords(past: number): void {
-    const { u } = this;
-    // said between the mesh and the waveguide, where the frame is about 40 µm wide
-    if (this.pass) this.focus(this.pass, smooth(2.38, 2.46, u) * (1 - smooth(2.66, 2.73, u)));
+  private focusWords(past: number, dt: number): void {
+    const { u, bound } = this;
+    this.fading = false;
     this.words.forEach((w, i) => {
-      const away = Math.abs(this.u - i);
+      const away = Math.abs(u - i);
       // words leave before the barrel starts to move; the mesh fills the window, so it clears first
-      const show = i === 2 ? 1 - smooth(0.08, 0.17, away) : 1 - smooth(0.16, 0.28, away);
-      // in the intro the heading goes through the same lens as the wafer
+      const [near, far] = i === 2 ? [0.09, 0.12] : [0.17, 0.2];
+      // on a long flight only the place it goes to speaks
+      const passing = bound >= 0 && bound !== i;
+      const show = this.reveal(w, away < near && !passing, away > far || passing, dt);
+      const between = show > 0 && show < 1;
+      // The lens focuses words, and in the intro the heading together with the wafer.
+      // On the mesh they stand on plates, and plates are exposed by a mask, see stations.css.
       const hunting = i === 0 ? Math.abs(this.intro.defocus) * (this.view.phone ? 5 : 8) : 0;
+      const soft = i === 2 ? 0 : between ? (1 - show) * (this.view.phone ? 9 : 14) : hunting;
       w.classList.toggle('on', show > 0.5 && !(i === LAST && past > 0.4));
-      this.focus(w, show, hunting);
+      this.put(w, '--show', show.toFixed(3));
+      this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
+      this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
       if (i === LAST) this.put(w, '--past', past.toFixed(3));
+    });
+    this.passes.forEach((line, i) => {
+      const [from, to] = PASSES[i] ?? [0, 0];
+      const inside = u > from && u < to && bound < 0;
+      this.put(line, '--show', this.reveal(line, inside, !inside, dt).toFixed(3));
     });
   }
 
   private overlay(shot: Shot): void {
     const { u, view } = this;
+    // the header names the power of ten the glass is at right now
+    const stop = STATIONS[Math.round(u)];
+    const power = stop && Math.abs(u - Math.round(u)) < 0.2 ? stop.power : Math.round(shot.frame.z);
+    if (this.power && power !== this.shownPower) {
+      this.shownPower = power;
+      this.power.textContent = sup(power);
+    }
     // scale bar
     const field = 4 * 10 ** shot.frame.z;
     const widest = Math.min(150, shot.eye.r * 0.7);
@@ -621,6 +679,25 @@ export class Home {
       });
     } else for (const tag of this.tags) this.put(tag, 'opacity', '0');
 
+    // the sawn end of the strip carries its two dimensions
+    const measured = this.scene ? (this.shown.get(this.words[3] ?? this.root)?.now ?? 0) : 0;
+    this.put(this.dimLines, 'opacity', measured.toFixed(3));
+    for (const d of this.dims) this.put(d, 'opacity', measured.toFixed(3));
+    if (this.scene && measured > 0) {
+      const [a, b, c, d] = this.scene.dims(shot);
+      const line = (p: Eye | { x: number; y: number }, q: { x: number; y: number }): string => {
+        const l = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const [nx, ny] = [((q.y - p.y) / l) * 7, ((p.x - q.x) / l) * 7];
+        const f = (x: number, y: number): string => `${x.toFixed(1)} ${y.toFixed(1)}`;
+        return `M${f(p.x, p.y)}L${f(q.x, q.y)}M${f(p.x - nx, p.y - ny)}L${f(p.x + nx, p.y + ny)}M${f(q.x - nx, q.y - ny)}L${f(q.x + nx, q.y + ny)}`;
+      };
+      this.dimLines?.setAttribute('d', line(a, b) + line(c, d));
+      const middle = (p: { x: number; y: number }, q: { x: number; y: number }, to: string) =>
+        `translate(${((p.x + q.x) / 2).toFixed(1)}px, ${((p.y + q.y) / 2).toFixed(1)}px) ${to}`;
+      this.put(this.dims[0], 'transform', middle(a, b, 'translate(-50%, 14px)'));
+      this.put(this.dims[1], 'transform', middle(c, d, 'translate(16px, -50%)'));
+    }
+
     // inputs lie on their own waveguides, outputs at the ends of theirs
     const mesh = this.words[2];
     if (this.scene && mesh && Math.abs(u - 2) < 0.45) {
@@ -633,7 +710,6 @@ export class Home {
       set('--iy', enter[0]?.y ?? 0);
       set('--jy', enter[1]?.y ?? 0);
       leave.forEach((p, i) => set(`--o${i}`, p.y));
-      set('--otop', sizes.head);
       if (view.phone) this.leads(mesh, shot, sizes);
     }
   }
@@ -668,7 +744,6 @@ export class Home {
     this.station = i;
     const station = STATIONS[i];
     if (!station) return;
-    if (this.power) this.power.textContent = sup(station.power);
     if (!first) history.replaceState(history.state, '', `#${station.id}`);
   }
 

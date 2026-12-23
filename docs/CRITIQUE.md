@@ -46,10 +46,9 @@ A second pair of eyes went through the built site without knowing how it was mad
 
 Not changed:
 
-- Lower half of the waveguide view stays quiet. It is glass and the silicon under it, and the strip needs something dark to shine against.
 - Jagged edges on the fibres of the kit were real. See the next section.
 
-Still weak: the die on the kit looks brown from some lamp angles; between 10⁻⁷ and 10⁻⁸ the picture is quieter than its neighbours; on phones the mesh shows fewer interferometers than on a computer.
+Weak then, changed since, see the last section: the brown die on the kit and the quiet picture between 10⁻⁷ and 10⁻⁸. Still true: on phones the mesh shows fewer interferometers than on a computer.
 
 ## Against the real thing
 
@@ -84,3 +83,24 @@ Small things to find: an ink dot on one failed die, a line of text in a spare co
 | Sound                   | Accepted: off until asked for, one click when focus locks and one for every field of the mask                                    |
 | Front end and speed     | Sent back: the crystal was worked out on the main thread in 153 ms. It is computed in a worker now                               |
 | Accessibility and tests | Accepted: the language switch keeps focus and says so aloud, the menu holds focus and gives it back. Real screen readers not run |
+
+## Another round at every place
+
+Each line is one turn: a frame, the weakest thing in it, a change, the same frame again.
+
+| Chair                  | What was bad                                                                                             | Change                                                                                                                                                              | Seen after                                                 |
+| ---------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Interface and type     | On a phone the yellow lines of the mesh cut through its table: they were measured before the header      | The offset is set before anything is measured                                                                                                                       | Lines start under the last row                             |
+| Models and photography | The board was a brown slab with drawn lines for traces and black boxes for parts                         | Copper, mask, gold and silkscreen come from one drawing at 2560 px. Parts are real packages with bent leads, solder, chokes, a crystal, a header. Light baked again | A board in a product photograph                            |
+| WebGL and shaders      | Dies were flat patches of one colour                                                                     | One drawing of the die, metal and oxide thickness, is read by the wafer, the chip and the kit; thin-film colour is computed from it                                 | Test blocks, seal ring, pads and lettering at three scales |
+| WebGL and shaders      | The die on the kit was white in one run                                                                  | Two shaders failed to compile and the page went on without them. Both fixed, the log of the console is empty                                                        | Violet die with its routing                                |
+| Models and photography | Old lettering of the board showed through the new one                                                    | The lettering left the geometry; only the drawing has it                                                                                                            | One clean mark                                             |
+| Perception             | Half of the gap between two scales was bare yellow                                                       | One line in each of the five gaps, with something to compare: 93 chips, 4096 multiplications, a hair, a virus, the way back                                         | No stop on the way is empty                                |
+| Motion                 | Stopping the scroll in a wrong place left a heading half transparent                                     | Scroll decides, time changes: 0.24 s in, 0.14 s out                                                                                                                 | Test: at rest every text is either shown or not            |
+| Interface and type     | White scale-bar text measured 1.4:1 on the metal of the chip                                             | Black on a yellow plate, like every other label inside the glass                                                                                                    | 13:1 anywhere                                              |
+| Models and photography | Middle rails of the mesh had a flat step where cells meet; the glass between them was bare               | They cross in one sweep. Idle squares fill the glass, as polishing requires on a real wafer                                                                         | Reads as a micrograph                                      |
+| WebGL and shaders      | The lower half of the waveguide view was an even blue field                                              | Streaks an ion beam leaves below what it has cut through, sharper under the strip; the strip carries its two dimensions                                             | The face looks cut, not painted                            |
+| Creative and art       | Between 10⁻⁷ and 10⁻⁸ the crystal looked like planed wood, brown and muddy                               | First less red: still wood. Then river lines instead of grain: terraces a few atoms high with one bright edge                                                       | Cleaved silicon                                            |
+| Interface and type     | The new line about the mesh ran under the barrel at the end of its stretch, and had no margin on a phone | It leaves before the barrel turns; 18 px of margin                                                                                                                  | Frames across the gap at 1440 and 390 px                   |
+| Interface and type     | The header said 10⁻⁹ over a picture 0.4 mm wide on the way back                                          | It names the scale in the glass, not the last station                                                                                                               | Frames of the way back                                     |
+| Motion                 | Buttons only moved their corners                                                                         | A slot of light crosses and exposes them; press, wait and refusal belong to the same machine                                                                        | Four frames of one crossing                                |

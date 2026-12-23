@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { type Texture, Vector3 } from 'three';
 import type { Inputs, Trace } from '../state/optics';
 import { Engine, type Quality } from './engine';
 import { chip } from './levels/chip';
@@ -8,12 +8,15 @@ import { kit, type KitLevel } from './levels/kit';
 import { cutOn, mesh } from './levels/mesh';
 import { wafer } from './levels/wafer';
 import { LightField } from './light';
+import { print } from './prints';
 import type { Shot } from './types';
 
 /** Everything seen through the eyepiece, coarse to fine, so each scale is drawn over the one it grew from. */
 export class Stage {
   readonly engine: Engine;
   readonly light: LightField;
+  /** One drawing of the die for the wafer, the chip and the kit. */
+  private readonly die: Promise<Texture>;
   /** Where the die is sawn: on the rail that carries the most light. */
   readonly cut = new Vector3();
   private readonly ready = new Set<number>();
@@ -24,9 +27,16 @@ export class Stage {
     quality: Quality,
     inputs: Inputs,
     private readonly rich: boolean,
+    private readonly base: string,
   ) {
     this.engine = new Engine(context, quality);
     this.light = new LightField(inputs);
+    this.die = print(`${base}models/die.webp`, {
+      width: rich ? 1664 : 1040,
+      height: rich ? 1280 : 800,
+      channels: 2,
+      mips: true,
+    });
     cutOn(this.light.brightest(), this.cut);
   }
 
@@ -37,10 +47,10 @@ export class Stage {
   async prepare(i: number): Promise<void> {
     if (this.ready.has(i)) return;
     this.ready.add(i);
-    const { engine, light, cut, rich } = this;
+    const { engine, light, cut, rich, die } = this;
     const level = await [
-      () => wafer(),
-      () => chip(light),
+      async () => wafer(await die),
+      async () => chip(light, await die),
       () => mesh(light, cut, rich),
       () => guide(light, cut),
       async () => crystal(cut, await atoms(rich)),
@@ -58,9 +68,9 @@ export class Stage {
     return trace;
   }
 
-  async loadBench(base: string, detail: number): Promise<void> {
+  async loadBench(): Promise<void> {
     if (this.bench) return;
-    const bench = await kit(base, detail);
+    const bench = await kit(this.base, this.rich, await this.die);
     this.bench = bench;
     await this.engine.prepare(bench);
     this.engine.levels.unshift(bench);
@@ -73,6 +83,10 @@ export class Stage {
 
   dispose(): void {
     this.light.dispose();
+    this.die.then(
+      (texture) => texture.dispose(),
+      () => undefined,
+    );
     for (const { scene } of this.engine.levels) {
       scene.traverse((o) => {
         if ('geometry' in o) (o.geometry as { dispose(): void }).dispose();
