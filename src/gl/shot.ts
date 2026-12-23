@@ -1,7 +1,7 @@
 import { Vector2, Vector3 } from 'three';
 import { clamp, mix, smooth } from '../motion/curves';
-import { CLOSING, LAST, scaleAt } from '../state/journey';
-import { type Layout, layouts, round, type View } from '../state/layouts';
+import { LAST, scaleAt } from '../state/journey';
+import { type Layout, layouts, LOWER, round, type View } from '../state/layouts';
 import { WALL_POINT } from './levels/crystal';
 import type { EyeLayout, Lens, Pose, Shot } from './types';
 
@@ -20,6 +20,8 @@ const DIVE: readonly Key[] = [
   [-8.93, 1.4, 0.17],
 ];
 export const BENCH_POSE = { azimuth: 0.62, elevation: 0.66 } as const;
+/** Upright, the board stands on its long side and its fibres leave through the top of the screen. */
+const UPRIGHT_POSE = { azimuth: 1.18, elevation: 0.86 } as const;
 
 /** The eight fibre ends, metres from the die. */
 const PORTS = {
@@ -86,6 +88,12 @@ export interface Moment {
   readonly past: number;
   /** Fibres carrying light, 0 to 8. */
   readonly lit: number;
+  /** Where light has got to on the chip and on the mesh, what was lit before it, and the detectors' answer. */
+  readonly beam: readonly [number, number, number, number];
+  /** Light of the room, 0 to 1: it goes out while light crosses the chip. */
+  readonly dim: number;
+  /** How much the picture grows or shrinks while the shutter is open, as a share of itself. */
+  readonly rush: number;
 }
 
 export function compose(view: View, m: Moment, cut: Vector3): Shot {
@@ -100,73 +108,83 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
   const home = all[LAST] ?? to;
 
   const back = returning ? smooth(-3.2, -0.95, z) : 0;
-  const [az, el] = dive(returning ? Math.min(z, -1.9) : z);
+  const bench0 = view.phone ? UPRIGHT_POSE : BENCH_POSE;
+  const [down, el] = dive(returning ? Math.min(z, -1.9) : z);
+  // On the way out the camera does not walk its path back. It keeps its bearing, so the eye reads one move.
+  const az = returning ? mix(bench0.azimuth, 1.4, smooth(-1.2, -8.9, z)) : down;
   // On a phone the camera walks round behind the inputs: light climbs from the thumb to the top of
   // the screen, and looking along the strips leaves them the full width.
-  const upright = view.phone ? smooth(-2.6, -3.7, z) * (1 - smooth(-4.4, -5.6, z)) : 0;
+  const upright =
+    view.phone && !returning ? smooth(-1.25, -1.95, z) * (1 - smooth(-4.4, -5.6, z)) : 0;
+  const over = mix(0.96, 0.62, smooth(-2.4, -3.7, z));
   const sway = view.phone ? 0.05 : 0.09;
   // Beside the form the camera comes round to the fibre ends, close enough to see which are lit.
   const near = view.phone ? 0 : smooth(0, 0.8, m.past);
   const benchPose: Pose = {
     target: PORTS.target.clone().multiplyScalar(near),
-    azimuth: mix(BENCH_POSE.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
-    elevation: mix(BENCH_POSE.elevation, PORTS.elevation, near) + m.turn.y * (1 - near),
+    azimuth: mix(bench0.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
+    elevation: mix(bench0.elevation, PORTS.elevation, near) + m.turn.y * (1 - near),
   };
   const pose: Pose = {
     target: lookAt(z, cut),
     azimuth: mix(mix(az, -Math.PI / 2, upright) + m.pointer.x * sway, benchPose.azimuth, back),
-    elevation: mix(mix(el, 0.62, upright) - m.pointer.y * sway * 0.7, benchPose.elevation, back),
+    elevation: mix(mix(el, over, upright) - m.pointer.y * sway * 0.7, benchPose.elevation, back),
   };
 
   let eye: EyeLayout;
   let barrel = 1;
   let bench: Shot['bench'] = null;
   if (returning) {
-    // Pull back to the middle of the screen, then close down onto the chip.
-    const grow = smooth(0, 0.3, f);
-    const shut = smooth(CLOSING, 0.97, f);
-    // On a wide screen the kit stays beside the form; on a phone it leaves with the scroll.
+    // Let go: the glass opens past the edges of the window, and everything seen so far leaves through
+    // it in one move. The last frame of the flight and the kit on the page are the same picture.
     const lifted = view.phone ? m.past * view.height : 0;
-    const r = Math.min(view.width, view.height) * (view.phone ? 0.43 : 0.4);
-    const mid: Layout = { x: home.x, y: home.y, r, sx: home.x, sy: home.y, sr: r };
-    const k = (a: keyof Layout): number => mix(mix(from[a], mid[a], grow), home[a], shut);
-    const fit = 10 ** mix(Math.log10(r), Math.log10(home.r), shut);
+    const t = smooth(0.02, 0.9, f);
+    const [sx, sy] = [
+      mix(home.sx, Math.max(view.width * 0.72, 670 + view.height * 0.22), near),
+      mix(home.sy, view.height * 0.66, near) - lifted,
+    ];
     eye = {
-      x: k('x'),
-      y: k('y') - lifted,
-      r: shut > 0 ? fit : k('r'),
-      sx: k('sx'),
-      sy: k('sy') - lifted,
-      sr: k('sr'),
-      open: 0,
+      x: from.x,
+      y: from.y - lifted,
+      r: from.r,
+      sx: mix(from.sx, sx, t),
+      sy: mix(from.sy, sy, t),
+      sr: 10 ** mix(Math.log10(from.sr), Math.log10(home.sr), t),
+      open: smooth(0.05, 0.2, f),
     };
-    barrel = 1 - smooth(0.965, 1, f);
-    const show = smooth(CLOSING - 0.06, CLOSING + 0.16, f);
-    if (show > 0) {
+    barrel = 1 - smooth(0.93, 1, f);
+    if (f > 0.9) {
       bench = {
         pose: benchPose,
-        z: mix(scaleAt(LAST), PORTS.z, near),
+        z: mix(z, PORTS.z, near),
         lit: m.lit,
-        fade: show,
-        eye: {
-          ...home,
-          sx: mix(home.sx, Math.max(view.width * 0.72, 670 + view.height * 0.22), near),
-          sy: mix(home.sy, view.height * 0.66, near) - lifted,
-          open: 0,
-        },
+        fade: 1,
+        eye: { ...home, sx, sy, open: 0 },
       };
     }
   } else {
     // the barrel reaches its side early and makes room for what is said there
     const t = smooth(0.12, [0.7, 0.84, 0.52, 0.74][i] ?? 0.8, f);
     const k = (a: keyof Layout): number => mix(from[a], to[a], t);
-    const open = i === 1 ? smooth(0.55, 0.98, f) : i === 2 ? 1 - smooth(0.04, 0.42, f) : 0;
+    // upright the rim of the glass is the handle, so it stays where the thumb is
+    const open = view.phone
+      ? 0
+      : i === 1
+        ? smooth(0.55, 0.98, f)
+        : i === 2
+          ? 1 - smooth(0.04, 0.42, f)
+          : 0;
+    // upright, the glass comes further down between two scales, where there is only one line to say
+    const lower =
+      view.phone && (i === 0 || i === 3)
+        ? view.height * LOWER * smooth(0.2, 0.4, f) * (1 - smooth(0.66, 0.86, f))
+        : 0;
     eye = {
       x: k('x'),
-      y: k('y'),
+      y: k('y') + lower,
       r: k('r'),
       sx: k('sx'),
-      sy: k('sy'),
+      sy: k('sy') + lower * 0.5,
       sr: k('sr'),
       open,
     };
@@ -174,7 +192,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
 
   // Focus leads the camera: halfway between stations it already sits on the deeper layer.
   const travel = Math.sin(Math.PI * clamp(f));
-  const depth = i === LAST - 1 && f > CLOSING ? 1 - smooth(CLOSING, 0.95, f) : 1;
+  const depth = returning ? 1 - smooth(0.5, 0.86, f) : 1;
   const strength = [2.1, 1.9, 1.5, 2.2, 4.6, 0.4];
   const lens: Lens = {
     focus: 1 - m.defocus * 0.34 + travel * 0.035,
@@ -189,6 +207,8 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     bench,
     barrel,
     spin: m.spin,
+    rush: m.rush,
+    dim: m.dim,
     exposure: m.exposure,
     flash: m.flash,
   };

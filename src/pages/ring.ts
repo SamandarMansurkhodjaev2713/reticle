@@ -27,7 +27,7 @@ export function scale(decade = DECADE): string {
     }
     ticks += `M${point(e * decade, RADIUS + 1.5)}L${point(e * decade, RADIUS + 6)}`;
     const stop = STATIONS.some((s) => s.power === e);
-    numbers += `<text transform="rotate(${e * decade}) translate(0 ${-(RADIUS + 11.5)})"${stop ? ' class="stop"' : ''}>${sup(e)}</text>`;
+    numbers += `<g transform="rotate(${e * decade}) translate(0 ${-(RADIUS + 11.5)})"><text${stop ? ' class="stop"' : ''}>${sup(e)}</text></g>`;
   }
   const box = `viewBox="${-outer} ${-outer} ${outer * 2} ${outer * 2}"`;
   // two pictures, so the numbers can turn as a layer without being drawn again

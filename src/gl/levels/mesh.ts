@@ -145,12 +145,12 @@ void main(){
     lit
       ? /* glsl */ `
   vec2 e=waveAt(vAlong.y,vAlong.x);
-  float q=dot(e,e);
+  float q=dot(e,e)*beam(vAlong.x,uBeam.y,1.5);
   // crests travel with the light; a rail whose sign has flipped runs half a step behind
   float turn=vAlong.x*14.0-uTime*3.2;
   float field=e.x*cos(turn)-e.y*sin(turn);
   // the beam is unbroken: brightness is |E|^2, and the phase shows as its colour sliding from ember to white
-  float phase=0.5+0.5*field/max(sqrt(q),1e-3);
+  float phase=0.5+0.5*field/max(length(e),1e-3);
   float swell=0.86+0.14*sin(vAlong.x*2.4-uTime*2.6);
   c*=1.0-0.8*min(1.0,q);
   c+=mix(vec3(1.0,0.31,0.075)*3.4,vec3(1.0,0.56,0.24)*3.9,smoothstep(0.0,1.0,phase))*q*swell*mix(0.55,1.0,vLift);`
@@ -207,10 +207,10 @@ void main(){
   c+=seen*(0.016+0.16*pow(1.0-V.z,3.0));
   // shade beside each strip, and light the walls really scatter: |E|^2 falling with distance
   float row=floor(p.y/(4.0*GY)+0.5); vec2 q=vec2(row==0.0?p.x:mod(p.x+2.0*CX,4.0*CX)-2.0*CX,p.y-row*4.0*GY);
-  float near=9.0; vec3 glow=vec3(0.0);
+  float near=9.0, here=beam(p.x,uBeam.y,1.5); vec3 glow=vec3(0.0);
   for(float i=0.0;i<4.0;i++){
     float d=abs(q.y-railY(q.x,i)); near=min(near,d);
-    if(row==0.0){ vec2 e=waveAt(i,p.x); float h=uWidth*0.9; glow+=vec3(1.0,0.20,0.035)*dot(e,e)*h*h/(d*d+h*h); }
+    if(row==0.0){ vec2 e=waveAt(i,p.x); float h=uWidth*0.9; glow+=vec3(1.0,0.20,0.035)*here*dot(e,e)*h*h/(d*d+h*h); }
   }
   c*=mix(0.45,1.0,smoothstep(uWidth*0.4,uWidth*2.2,near));
   // Polishing wants every spot of the wafer equally dense, so empty glass is filled with idle squares.

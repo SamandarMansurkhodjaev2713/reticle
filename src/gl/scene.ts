@@ -47,6 +47,11 @@ export class Scene {
     this.stage.setInputs(inputs, free);
   }
 
+  /** The kit is on the card, so the way out can start without dropping a frame. */
+  get landing(): boolean {
+    return this.stage.engine.bench !== null;
+  }
+
   loadBench(): Promise<void> {
     return this.stage.loadBench();
   }
@@ -71,6 +76,7 @@ export class Scene {
       },
       this.stage.cut,
     );
+    this.stage.light.beam.set(...now.beam);
     this.stage.render(shot, passes);
     return shot;
   }

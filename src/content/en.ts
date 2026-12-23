@@ -26,7 +26,7 @@ export const en = {
   stations: ['Wafer', 'Chip', 'Mesh', 'Waveguide', 'Crystal', 'Dev kit'],
   wafer: {
     title: 'Light does the math.',
-    lead: 'A chip that multiplies by letting light interfere with itself. Scroll to go in.',
+    lead: 'A chip that multiplies by letting light interfere with itself. Turn the ring or scroll. It goes a long way in.',
     lamp: 'You are holding the lamp. Move it, and the wafer changes colour with the angle.',
     lampTouch: 'Slide a finger across the wafer: you are holding the lamp.',
     tilt: 'Tilt the phone instead',
@@ -35,7 +35,10 @@ export const en = {
   chip: {
     pass: 'There are 93 whole chips here. We’ll take one.',
     title: 'What’s on it?',
-    lead: 'One laser, split into 64 channels. A modulator on each one sets an input. On the right, 64 detectors.',
+    lead: 'One laser, split into 64 channels. A modulator on each one sets an input. At the far edge, 64 detectors wait.',
+    beam: 'Let the light in',
+    reply:
+      'Across in 0.3 nanoseconds. It runs 3.5 billion times slower here, or you would miss it.',
     tags: ['Laser', 'Mesh', 'Detectors'],
     alt: 'One chip, 26 by 20 mm: one laser feeding a tree of 64 channels, driver chips, a narrow mesh in the middle, detectors',
   },
@@ -43,6 +46,7 @@ export const en = {
     pass: '64 inputs. 4096 multiplications in one pass of light.',
     title: 'How does light compute?',
     lead: 'The mesh holds a table of numbers. Light multiplies the table by your two inputs.',
+    leadShort: 'Light multiplies a table by your a and b.',
     a: 'Input a',
     b: 'Input b',
     cancel: 'Cancel output 1',
@@ -67,6 +71,7 @@ export const en = {
     per: 'per multiply and add',
     noteLabel: 'Note 1',
     note: 'A design target at 25 °C, 1550 nm, 5 GHz and 8 bits per input. It hasn’t been measured, because the chip hasn’t been built.',
+    noteShort: 'A design target. The chip is not built yet.',
     alt: 'The end of a sawn waveguide in glass, light running along it with a thin haze of field outside',
   },
   crystal: {
@@ -77,7 +82,8 @@ export const en = {
     alt: 'Silicon atoms in a regular lattice on the left, disordered glass on the right, a rough boundary between them',
   },
   kit: {
-    pass: 'Now back out. The view gets a hundred million times wider.',
+    pass: 'That is as deep as it goes. Let go of the ring.',
+    inFrame: 'In view',
     title: 'Put one on your bench.',
     lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days.',
     turn: 'Turn the kit',

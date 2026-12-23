@@ -1,4 +1,4 @@
-import { clamp, mix, smooth } from '../motion/curves';
+import { clamp, mix } from '../motion/curves';
 
 export const STATIONS = [
   { id: 'wafer', power: -1, z: -1.03 },
@@ -11,10 +11,6 @@ export const STATIONS = [
 export type StationId = (typeof STATIONS)[number]['id'];
 export const LAST = STATIONS.length - 1;
 
-/** On the way out: when the eyepiece starts to close over the chip on the bench. */
-export const CLOSING = 0.66;
-const OUT = -1.55;
-
 /**
  * Scale at journey position u. Between stations the zoom speed is constant in log scale,
  * with short ramps at both ends, so ten times closer always takes the same scroll.
@@ -25,8 +21,16 @@ export function scaleAt(u: number): number {
   const from = STATIONS[i]?.z ?? 0;
   const to = STATIONS[i + 1]?.z ?? 0;
   if (i < LAST - 1) return mix(from, to, glide(f, 0.18));
-  if (f < CLOSING) return mix(from, OUT, glide(f / CLOSING, 0.2));
-  return mix(OUT, to, smooth(CLOSING, 1, f));
+  return mix(from, to, launch(f));
+}
+
+/** The way out: let go, so it starts at once, and lands softly once the board is in the frame. */
+function launch(t: number): number {
+  const [start, stop] = [0.14, 0.44];
+  const v = 1 / (1 - (start + stop) / 2);
+  if (t < start) return (v * t * t) / (2 * start);
+  if (t > 1 - stop) return 1 - (v * (1 - t) ** 2) / (2 * stop);
+  return v * (t - start / 2);
 }
 
 /** Constant speed with parabolic ramps of length r at each end. */

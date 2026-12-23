@@ -24,6 +24,7 @@ export const makeShared = (): Shared => ({
   uTime: { value: 0 },
   uFade: { value: 1 },
   uPixel: { value: 0.01 },
+  uDim: { value: 1 },
 });
 
 /**
@@ -106,6 +107,7 @@ export function physical(
     shader.uniforms['uLens'] = shared.uLens;
     shader.uniforms['uLamp'] = shared.uLamp;
     shader.uniforms['uPixel'] = shared.uPixel;
+    shader.uniforms['uDim'] = shared.uDim;
     Object.assign(shader.uniforms, finish.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSpot,vNormalWorld;')

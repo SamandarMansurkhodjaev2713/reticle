@@ -58,7 +58,7 @@ void main(){
   vec2 k=printed(p);
   // oxide tints the reflection of the ceiling, metal sends it back white, and fine lines split the lamp
   vec3 inked=mirror*mix(film(k.g,V.z)*vec3(0.52,0.44,0.50)+0.05,vec3(0.92,0.86,0.74),k.r*0.62)*0.80;
-  inked+=muted(colour)*lines*(0.16+0.95*k.r)*(0.35+0.75*g.z);
+  inked+=muted(colour)*uDim*lines*(0.16+0.95*k.r)*(0.35+0.75*g.z);
   // half dies at the edge are exposed too, only fainter: the scanner runs off the wafer
   vec3 c=mix(mirror*0.66,inked,die*mix(0.70,1.0,whole));
   // an ink dot on one die that failed its test, put there by the prober

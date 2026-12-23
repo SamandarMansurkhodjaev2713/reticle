@@ -135,6 +135,67 @@ test('scrolling and the ring change the scale', async ({ page }) => {
   await expect(page).toHaveURL(/#wafer$/);
 });
 
+test('the ring turns the scale under the hand, and lets go into the flight home', async ({
+  page,
+}) => {
+  await page.goto(HOME);
+  await ready(page);
+  await page.waitForTimeout(2600);
+  /** Turns the ring by hand, degrees clockwise, from its lowest visible point. */
+  const turn = async (degrees: number): Promise<void> => {
+    const { x, y, r } = await page.evaluate(() => {
+      const box = document.querySelector('.eye .ring')?.getBoundingClientRect() ?? new DOMRect();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      return { x, y, r: (box.width / 2.27) * 1.07 };
+    });
+    // a point of the ring that is on the screen at every size
+    const start = await page.evaluate(
+      ([x, y, r]) => {
+        for (let a = 0; a < 360; a += 4) {
+          const at = (d: number): Element | null =>
+            document.elementFromPoint(
+              x + Math.cos(((a + d) * Math.PI) / 180) * r,
+              y + Math.sin(((a + d) * Math.PI) / 180) * r,
+            );
+          if (at(0)?.matches('.grab') && at(16)?.matches('.grab')) return a;
+        }
+        return -1;
+      },
+      [x, y, r] as const,
+    );
+    expect(start).toBeGreaterThan(-1);
+    const to = (d: number): [number, number] => [
+      x + Math.cos(((start + d) * Math.PI) / 180) * r,
+      y + Math.sin(((start + d) * Math.PI) / 180) * r,
+    ];
+    await page.mouse.move(...to(0));
+    await page.mouse.down();
+    for (let i = 1; i <= 10; i++) await page.mouse.move(...to((degrees * i) / 10));
+    await page.mouse.up();
+  };
+  await turn(16);
+  await expect(page).toHaveURL(/#chip$/);
+  await page.evaluate(() => {
+    const top = document.querySelector('#crystal')?.getBoundingClientRect().top ?? 0;
+    window.scrollBy({ top: top + window.innerHeight * 0.27, behavior: 'instant' });
+  });
+  await expect(page).toHaveURL(/#crystal$/);
+  await expect(page.locator('#crystal .words')).toHaveClass(/on/);
+  await turn(16);
+  await expect(page).toHaveURL(/#kit$/, { timeout: 4000 });
+  await expect(page.locator('#kit .words')).toHaveClass(/on/, { timeout: 4000 });
+});
+
+test('a touch lets the light in and the detectors answer', async ({ page }) => {
+  await page.goto(`${HOME}#chip`);
+  await ready(page);
+  await expect(page.locator('#chip .words')).not.toHaveClass(/answered/);
+  await page.getByRole('button', { name: 'Let the light in' }).click();
+  await expect(page.locator('#chip .words')).toHaveClass(/answered/);
+  await expect(page.getByText('Across in 0.3 nanoseconds')).toBeVisible();
+});
+
 test('words are never left half faded, and one line is said between scales', async ({ page }) => {
   await page.goto(HOME);
   await ready(page);

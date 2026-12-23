@@ -40,10 +40,10 @@ void main(){
   // two metals: aluminium pads and rails, and the darker copper of the logic
   vec3 metal=mix(vec3(0.62,0.44,0.27),vec3(0.95,0.88,0.74),smoothstep(0.55,0.95,k.r));
   vec3 c=mirror*mix(film(k.g,V.z)*vec3(0.50,0.40,0.46)+0.035,metal,k.r*0.72)*0.80;
-  c+=muted(diffraction(V,L,g,1.0))*(0.10+0.75*k.r)*(0.35+0.5*g.z)*smoothstep(0.012,0.05,uPixel*10.0);
+  c+=muted(diffraction(V,L,g,1.0))*(0.10+0.75*k.r)*(0.35+0.5*g.z)*uDim*smoothstep(0.012,0.05,uPixel*10.0);
   // 64 rails: laser pitch at the edges, mesh pitch in the middle
   float ax=abs(p.x), pitch=mix(0.062,PITCH,p.x<0.0?smoothstep(4.4,6.9,ax):smoothstep(4.2,8.6,ax));
-  float n=31.5-p.y/pitch, i=floor(n+0.5), lit=0.0;
+  float n=31.5-p.y/pitch, i=floor(n+0.5), lit=0.0, here=beam(p.x*10.0,uBeam.x,9.0);
   if(p.x>TREE.y&&p.x<9.6&&i>=0.0&&i<=63.0){
     float d=abs(n-i)*pitch, w=max(0.004,px*0.55);
     float line=smoothstep(w+px,w,d)*min(1.0,0.004/px*3.0+0.25);
@@ -56,11 +56,15 @@ void main(){
       line=smoothstep(0.035+s,0.02,best)*min(1.0,0.10/s+0.2);
     }
     c=mix(c,mirror*vec3(0.60,0.56,0.46)+0.02,line*0.75);
+    // every channel carries the front as it goes by; only the four you set are followed to the end
+    c+=infrared(line*0.30*max(here-1.0,0.0));
+    // and the oxide between them scatters a little of it
+    c+=vec3(1.0,0.20,0.035)*max(here-1.0,0.0)*0.16;
     // only four rails carry light: the two inputs you set and what they turn into
     float rail=i-30.0;
-    if(rail>-0.5&&rail<3.5&&ax>0.25){
+    if(rail>-0.5&&rail<3.5){
       float q=dot(waveAt(rail,p.x*10.0),waveAt(rail,p.x*10.0));
-      lit=q*smoothstep(0.004+px*1.2,0.002,d)*min(1.0,0.012/px+0.35);
+      lit=q*here*smoothstep(0.004+px*1.2,0.002,d)*min(1.0,0.012/px+0.35);
     }
   }
   // One laser, halved six times. Sixty-four separate lasers would have no common phase to interfere with.
@@ -75,9 +79,14 @@ void main(){
     float slope=wide*3.0*t*(1.0-t)*9.0*sqrt(run)/(TREE.y-TREE.x), w=0.014*min(sqrt(1.0+slope*slope),14.0);
     c=mix(c,mirror*vec3(0.60,0.56,0.46),smoothstep(w+px,w,best)*0.6);
     // every branch holds more than one channel's worth, so on this exposure the whole tree is at full scale
-    lit=smoothstep(w+px,w*0.4,best)*min(1.0,0.012/px+0.35);
+    lit=here*smoothstep(w+px,w*0.4,best)*min(1.0,0.012/px+0.35);
   }
-  c+=infrared(lit)*1.3;
+  // the answer: four photodiodes at the far end take in what reached them
+  if(uBeam.w>0.001&&p.x>8.6) for(float j=0.0;j<4.0;j++){
+    vec2 e=waveAt(j,40.0), o=(p-vec2(9.75,(1.5-j)*0.25))/vec2(0.75,0.20);
+    c+=infrared(uBeam.w*dot(e,e)*exp(-dot(o,o)));
+  }
+  c+=infrared(lit)*(2.6-1.3*uDim);
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
   });

@@ -18,7 +18,7 @@ const ATTRIBUTES = [
   'data-done',
   'data-say',
 ];
-const PARTS = ['.top', '.menu', '.tags', '.dims', 'main', '.foot', '.say'];
+const PARTS = ['.top', '.menu', '.tags', '.dims', '.reach', 'main', '.foot', '.say'];
 const HEAD = [
   'meta[name=description]',
   'meta[property="og:title"]',

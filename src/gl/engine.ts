@@ -127,6 +127,8 @@ export class Engine {
         uExpose: { value: 1 },
         uFlash: { value: 0 },
         uShare: { value: 1 },
+        uRush: { value: 0 },
+        uAxis: { value: new Vector2() },
       },
     });
     this.onPage = new RawShaderMaterial({
@@ -330,6 +332,8 @@ export class Engine {
     set('uExpose', shot.exposure);
     set('uFlash', shot.flash);
     set('uShare', 1 / passes);
+    set('uRush', shot.rush);
+    u['uAxis']?.value.set(eye.sx * this.ratio, (css.y - eye.sy) * this.ratio);
     u['uLamp']?.value.copy(shot.lamp);
     u['uCircle']?.value.set(
       eye.x * this.ratio,
@@ -347,6 +351,7 @@ export class Engine {
         if (fade <= 0.002) continue;
         level.shared.uFade.value = fade;
         level.shared.uTime.value = frame.time;
+        level.shared.uDim.value = shot.dim;
         Engine.lamp(level, shot.lamp);
         level.update?.(frame);
         this.aim(level, shot.pose, eye, frame.z, shot.lens, ratio, area);

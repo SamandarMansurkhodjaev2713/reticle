@@ -64,12 +64,21 @@ export const COMPOSITE_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uSoft;
 uniform vec2 uSize,uFit,uPage,uLamp; uniform vec4 uCircle,uMap;
-uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare;
+uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare,uRush; uniform vec2 uAxis;
 out vec4 o;
 float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
 vec4 soft(vec2 at){ return texture(uSoft,clamp(at,vec2(0.5),uFit-0.5)/uSize); }
 
 vec3 picture(vec2 at){
+  // The shutter is open for half a frame. When the scale runs, that is long enough to draw streaks.
+  if(uRush>0.006){
+    vec3 sum=vec3(0.0); float j=grain(at);
+    for(int i=0;i<14;i++){
+      float k=1.0+uRush*((float(i)+j)/14.0-0.5);
+      sum+=soft((uAxis+(at-uAxis)*k)*uMap.xy+uMap.zw).rgb;
+    }
+    return sum/14.0;
+  }
   at=at*uMap.xy+uMap.zw;
   vec4 c=soft(at);
   // the wider the blur, the wider the smoothing; sharp pixels are left alone

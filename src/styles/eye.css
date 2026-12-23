@@ -64,6 +64,20 @@
   fill: none;
   stroke: transparent;
 }
+/* The ring is the handle of the whole page. Sideways it turns, up and down the page still scrolls. */
+.eye .grab {
+  pointer-events: stroke;
+  touch-action: pan-y;
+  cursor: grab;
+}
+.held,
+.held .eye .grab {
+  cursor: grabbing;
+}
+.held {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .ring path {
   stroke: #a9a49a;
   stroke-width: 0.8;
@@ -181,6 +195,41 @@
   margin-left: -1.5px;
   background: var(--yellow);
 }
+/* The way out has one line of text: how much of the world fits in the window. */
+.reach {
+  display: none;
+}
+.live .reach {
+  display: block;
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  bottom: 0;
+  padding: 14px 34px 20px var(--side);
+  background: var(--yellow);
+  pointer-events: none;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.16s cubic-bezier(0.5, 0, 0.8, 0.4);
+}
+.live .reach.on {
+  clip-path: inset(0);
+  transition: clip-path 0.26s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reach span {
+  display: block;
+  font-weight: 700;
+  font-size: clamp(20px, 1.7vw, 28px);
+}
+.reach b {
+  display: block;
+  /* wide enough for the longest value, so the plate does not breathe while it counts */
+  min-width: 5.1em;
+  font-size: min(8.4vw, 17svh);
+  font-weight: 850;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
 /* Dimensions on the sawn strip, drawn as an engineer would. */
 .dims {
   display: none;
@@ -223,8 +272,15 @@
     top: 66px;
     bottom: 46svh;
   }
+  /* here the scale is read at the lower rim, so its numbers stand the other way up */
   .eye .ring text {
-    font-size: 16px;
+    font-size: 11.5px;
+    transform: rotate(180deg);
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .reach b {
+    font-size: 17vw;
   }
   .tags span {
     font-size: 17px;

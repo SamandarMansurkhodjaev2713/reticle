@@ -1,10 +1,16 @@
 # Motion
 
-**One axis.** Scroll moves a number `u` from 0 to 5. `u` gives the scale `z`, and the view is always 4 × 10ᶻ m wide. The camera stands at 8 × 10ᶻ m from its target, so perspective never changes with depth.
+**One axis.** Scroll, or the ring under the hand, moves a number `u` from 0 to 4, wafer to atoms. `u` gives the scale `z`, and the view is always 4 × 10ᶻ m wide. The camera stands at 8 × 10ᶻ m from its target, so perspective never changes with depth.
 
 **Constant speed in decades.** Between stations `z` is linear in scroll with parabolic ramps over 18% at each end (`glide`). Ten times closer costs the same scroll everywhere.
 
 **Travel by click.** 0.6 s per decade, at least 1.1 s, at most 3.4 s, `sine.inOut`.
+
+**The ring.** One power of ten is 21° of the barrel, and it turns under the hand one to one. A flick keeps going for 0.22 s of its speed and settles on a scale if it stops within 0.42 of a decade from one. It moves the scroll, so there is still one position on the page.
+
+**The way out, 2.1 s.** Past the atoms the scroll or the hand only winds the ring: the picture gives 0.11 of a decade and the words say so. Then the ring slips and `u` runs from 4 to 5 by the clock. Speed in decades is constant after 0.3 s, five and a half a second, and falls to nothing over the last 0.9 s, while the board comes into the frame. The camera keeps its bearing within 50° instead of walking its path back. The shutter stays open for 1/120 s, so at this speed the picture draws short streaks towards the axis: fourteen samples of the same frame. Scrolling back dives again in 1.5 s.
+
+**Light let in, 1.15 s.** A front runs from the laser to the detectors: dark ahead, lit behind, brightest at the edge. All 64 channels carry it past. The detectors answer for 0.45 s, on the mesh the four plates flash, and then the text says how long it took for real: 23 mm at a group index of 4.2 is 0.3 ns.
 
 **Hand and inertia.** Everything that follows a hand approaches it exponentially, so frame rate does not matter: `x += (goal − x)(1 − e^(−dt/τ))`.
 

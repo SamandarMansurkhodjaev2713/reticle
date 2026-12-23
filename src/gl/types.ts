@@ -10,6 +10,8 @@ export interface Shared {
   uFade: { value: number };
   /** Level units covered by one device pixel at the target. */
   uPixel: { value: number };
+  /** How bright the room is, 1 with every lamp on. */
+  uDim: { value: number };
 }
 
 export interface Frame {
@@ -65,6 +67,10 @@ export interface Shot {
   readonly barrel: number;
   /** How far the barrel is turned, radians. */
   readonly spin: number;
+  /** Room light, 0 to 1. */
+  readonly dim: number;
+  /** Zoom during one exposure, as a share of the picture. */
+  readonly rush: number;
   /** Lamp brightness, 1 is normal, and the exposure flash on top of it. */
   readonly exposure: number;
   readonly flash: number;

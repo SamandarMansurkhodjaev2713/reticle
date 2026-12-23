@@ -22,7 +22,7 @@ vec3 stretch(vec3 c){ return c/max(1.0-max(c.r,max(c.g,c.b)),0.004); }
  * uLamp is the white inspection lamp the visitor carries.
  */
 export const ROOM = /* glsl */ `
-uniform vec3 uLamp;
+uniform vec3 uLamp; uniform float uDim;
 float panel(vec2 p, float soft){
   vec2 q = abs(fract(p*vec2(0.62,0.40)+vec2(0.35,0.2))-0.5);
   return smoothstep(0.36+soft,0.36-soft,q.x)*smoothstep(0.30+soft,0.30-soft,q.y);
@@ -36,7 +36,7 @@ vec3 room(vec3 d, float rough){
   }
   float l = max(dot(d,uLamp),0.0);
   float n = mix(900.0,10.0,sqrt(rough));
-  return c + vec3(1.0,0.97,0.92)*pow(l,n)*mix(7.0,0.35,sqrt(rough));
+  return (c + vec3(1.0,0.97,0.92)*pow(l,n)*mix(7.0,0.35,sqrt(rough)))*uDim;
 }
 // Silicon and glass are cold materials in a yellow room: keep the brightness, give most of the hue back.
 vec3 cold(vec3 seen){ return dot(seen,vec3(0.35,0.5,0.15))*vec3(0.80,0.90,1.06); }

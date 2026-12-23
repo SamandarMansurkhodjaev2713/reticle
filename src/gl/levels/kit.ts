@@ -214,6 +214,12 @@ void main(){
       chunks: [glow],
       fragment: /* glsl */ `
 uniform sampler2D uShade; uniform float uPage;
+// the film curve of the last pass, and back through it: which light shows as this colour
+vec3 shown(vec3 x){ x*=0.92; vec3 y=clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); return 1.055*pow(max(y,vec3(0.0032)),vec3(1.0/2.4))-0.055; }
+vec3 exposed(vec3 s){
+  vec3 y=min(pow((s+0.055)/1.055,vec3(2.4)),vec3(0.985))*step(0.003,s), a=2.43*y-2.51, b=0.59*y-0.03;
+  return max((-b-sqrt(max(b*b-0.56*a*y,0.0)))/(2.0*a),0.0)/0.92;
+}
 // light leaving a fibre spreads in a narrow cone; this is where the cone meets the table
 float spill(vec2 p){
   float s=0.0;
@@ -233,7 +239,9 @@ void main(){
   if(uPage>0.5){
     float a=max(dark*0.86,red*0.85);
     gl_FragColor=vec4(mix(vec3(0.10,0.052,0.0)*dark,vec3(3.2,0.055,0.0)*a,red),a); return; }
-  vec3 c=mix(vec3(6.0,0.64,0.0),vec3(0.34,0.10,0.0),dark*0.86);
+  // Seen through the glass the table is the same sheet of paper as the page, so the one can turn into the other.
+  float a=dark*0.86;
+  vec3 c=exposed(mix(vec3(1.0,0.8314,0.0),shown(vec3(0.10,0.052,0.0)*dark),a));
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
     }),

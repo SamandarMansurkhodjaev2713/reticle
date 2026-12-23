@@ -13,7 +13,7 @@ import {
   scrollAt,
   STATIONS,
 } from '../state/journey';
-import { INDEX, layouts, type View, viewNow } from '../state/layouts';
+import { INDEX, layouts, LOWER, type View, viewNow } from '../state/layouts';
 import { visit } from '../state/store';
 import { $, $$, calm, onLanguage, russian } from './dom';
 import { PROGRESS } from './form';
@@ -44,20 +44,31 @@ const WINDOWS = [
   [0.12, 0.09],
   [0.27, 0.13],
   [0.3, 0.06],
-  [0.2, 0],
+  [0.05, 0],
 ] as const;
-/** Lines said between two scales: from and to. Upright, the first barrel clears its line for longer. */
+/** Upright the glass moves up and down, so a text has its place later and for less. */
+const UPRIGHT_BEFORE = 0.15;
+/** Lines said between two scales: from, to, and the same upright. */
 const PASSES = [
-  [0.24, 0.38, 0.48],
-  [1.22, 1.5, 1.5],
-  [2.44, 2.7, 2.7],
-  [3.24, 3.64, 3.64],
-  [4.26, 4.66, 4.66],
+  [0.24, 0.38, 0.24, 0.68],
+  [1.22, 1.5, 1.26, 1.82],
+  [2.44, 2.7, 2.2, 2.78],
+  [3.24, 3.64, 3.24, 3.68],
+  [4, 4, 4, 4],
 ] as const;
 /** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
 const SLACK = 0.03;
 /** Seconds a line of text takes to come into focus, and to leave. Time, not scroll: it never hangs half way. */
 const [ARRIVE, LEAVE] = [0.24, 0.14];
+
+/** The flight home, a hundred million times out, and the dive back: seconds. */
+const [HOME, DIVE] = [2.1, 1.5];
+/** How far the scroll pulls past the last scale before the ring slips out of the hand, journey positions. */
+const RELEASE = 0.3;
+/** Fastest the journey may run, scales a second, so a long jump is still a flight. */
+const TOP_SPEED = 3.2;
+/** Seconds light takes across the picture: three and a half billion times longer than across the chip. */
+const CROSSING = 1.15;
 
 /** Share of a screen the camera takes to come round to the form. Upright, the form scrolls in as usual. */
 const APPROACH = 0.6;
@@ -100,6 +111,7 @@ export class Home {
   private readonly dims = $$('.dims span');
   private readonly dimLines = $('.dims path');
   private readonly tags = $$('.tags span');
+  private readonly inputs = $$('#mesh .in');
   private readonly sections = $$('.station');
   private readonly last = $('.last');
   private readonly turntable = $('.turntable');
@@ -133,6 +145,18 @@ export class Home {
   private benchAsked = false;
   private flat = false;
   private eye: Eye = { x: 0, y: 0, r: 1 };
+  /** The ring has slipped: the journey between the atoms and the table runs by the clock, not by the scroll. */
+  private released = false;
+  /** The ring pressed against its stop, 0 to 1, by the scroll or by the hand. */
+  private strain = 0;
+  private pull = 0;
+  private pastNow = 0;
+  private lastZ = NaN;
+  /** Seconds since light was let in, and how much of the chip was lit before that. */
+  private readonly beam = { t: -1, was: 0 };
+  private readonly reach = $('.reach');
+  private readonly reachText = $('.reach b');
+  private reachShown = '';
   private readonly aim = { x: 0, y: 0 };
   private readonly pointer = { x: 0, y: 0 };
   private readonly turn = { x: 0, y: 0, vx: 0 };
@@ -157,6 +181,9 @@ export class Home {
     const named = STATIONS.findIndex((s) => `#${s.id}` === location.hash);
     if (named >= 0) this.jump(named);
     this.u = this.where();
+    this.released = this.u > LAST - 1 + RELEASE;
+    this.u = this.released ? LAST : Math.min(this.u, LAST - 1);
+    if (this.u > 1.4) this.beam.t = 9;
     this.place();
     this.listen();
     menu({
@@ -345,6 +372,18 @@ export class Home {
       this.root.style.setProperty('--col-2', `${second.x + second.r * 1.135 + 40}px`);
       this.root.style.setProperty('--under-1', `${first.y + first.r * 1.135 + 18}px`);
     }
+    // upright, words stand below the rim of the glass, and a line between two scales below both rims
+    if (this.view.phone) {
+      const under = all.map((l) => l.y + l.r * 1.135 + 6);
+      this.words.forEach((w, i) => this.put(w, '--under', `${(under[i] ?? 0).toFixed(1)}px`));
+      this.passes.forEach((p, i) =>
+        this.put(
+          p,
+          '--under',
+          `${(Math.max(under[i] ?? 0, i < LAST - 1 ? (under[i + 1] ?? 0) : 0) + (i === 0 || i === 3 ? this.view.height * LOWER : 0)).toFixed(1)}px`,
+        ),
+      );
+    }
     this.sizes = null;
   }
 
@@ -352,7 +391,6 @@ export class Home {
     if (this.sizes) return this.sizes;
     const mesh = this.words[2];
     const table = mesh && $('.outs', mesh);
-    const note = mesh && $('.note', mesh);
     const head = (mesh && $('.head', mesh)?.offsetHeight) ?? 0;
     // upright, the table hangs below the heading: put it there before asking where it ends
     this.put(mesh, '--otop', `${head.toFixed(1)}px`);
@@ -364,7 +402,7 @@ export class Home {
       tags: this.tags.map((t) => ({ w: t.offsetWidth, h: t.offsetHeight })),
       table: table ? table.offsetTop + table.offsetHeight : 0,
       columns: table ? $$('li', table).map((c) => c.offsetLeft + c.offsetWidth / 2) : [],
-      floor: note?.offsetHeight ? note.offsetTop : ((mesh && $('.play', mesh)?.offsetTop) ?? 0),
+      floor: (layouts(this.view)[2]?.y ?? 0) + (layouts(this.view)[2]?.r ?? 0),
     };
     return this.sizes;
   }
@@ -395,7 +433,9 @@ export class Home {
   go(i: number, focus = true): void {
     this.settle();
     const arrive = (): void => {
-      this.bound = -1;
+      this.travel = null;
+      // other lines stay silent until the picture has caught up with the scroll
+      this.bound = this.flat || calm.matches ? -1 : i;
       this.jump(i);
       const heading = $('h1, h2', this.sections[i]);
       if (!focus || !heading) return;
@@ -407,15 +447,17 @@ export class Home {
       return;
     }
     const from = this.where();
-    const decades = Math.abs(scaleAt(from) - scaleAt(i));
-    if (calm.matches || Math.abs(from - i) < 0.01) {
+    // the last leg flies by itself, so on the way to the kit the scroll only has to reach the atoms
+    const to = i === LAST ? LAST - 1 : i;
+    const decades = Math.abs(scaleAt(Math.min(from, LAST - 1)) - scaleAt(to));
+    if (calm.matches || Math.abs(from - i) < 0.01 || (i === LAST && from >= LAST - 1.02)) {
       arrive();
       return;
     }
-    const s = { u: from };
+    const s = { u: Math.min(from, LAST - 1) };
     this.bound = i;
     this.travel = gsap.to(s, {
-      u: i,
+      u: to,
       duration: clamp(decades * 0.6, 1.1, 3.4),
       ease: 'sine.inOut',
       onUpdate: () =>
@@ -445,7 +487,7 @@ export class Home {
     const gap = now - this.before;
     this.before = now;
     const target = this.where();
-    const goal = calm.matches ? Math.round(target) : target;
+    const goal = calm.matches ? Math.round(target) : this.steer(target);
     const { turn, pointer, aim } = this;
     const sway = calm.matches || !this.view.phone ? 0 : 0.12;
     const moving =
@@ -453,6 +495,9 @@ export class Home {
       now < this.awakeUntil ||
       this.opening !== null ||
       this.fading ||
+      this.strain > 0.002 ||
+      this.pull > 0 ||
+      (this.beam.t >= 0 && this.beam.t < CROSSING + 1.6) ||
       turn.vx !== 0 ||
       Math.abs(this.lit - this.litGoal) > 0.004 ||
       Math.hypot(pointer.x - aim.x, pointer.y - aim.y) > 0.004 + sway;
@@ -465,8 +510,10 @@ export class Home {
     const dt = Math.min(0.05, (now - this.drawn) / 1000);
     this.drawn = now;
     if (!calm.matches) this.clock += dt;
+    if (calm.matches) this.released = goal === LAST;
     if (calm.matches && goal !== this.u) this.dissolve(goal);
-    else this.u = calm.matches ? goal : approach(this.u, goal, dt, 0.09);
+    else if (!calm.matches) this.advance(goal, target, dt);
+    this.shine(dt);
     if (Math.abs(goal - this.u) < 0.0004) this.u = goal;
 
     pointer.x = approach(pointer.x, aim.x + Math.sin(this.clock * 0.5) * sway, dt, 0.16);
@@ -494,6 +541,100 @@ export class Home {
     this.rested = !moving;
     if (moving || alive) this.frame = requestAnimationFrame(this.tick);
   };
+
+  /** Where the journey should be for this scroll position. Past the atoms the scroll only winds the ring. */
+  private steer(target: number): number {
+    const over = target - (LAST - 1);
+    if (this.released) {
+      if (over < RELEASE * 0.6) this.released = false;
+    } else if (over > RELEASE && this.u > LAST - 1.01 && (!this.scene || this.scene.landing)) {
+      this.released = true;
+      this.pull = 0;
+      sound.click(0.4);
+    }
+    return this.released ? LAST : Math.min(target, LAST - 1);
+  }
+
+  private advance(goal: number, target: number, dt: number): void {
+    const wound = this.released ? 0 : Math.max(this.pull, clamp((target - LAST + 1) / RELEASE));
+    this.strain = approach(this.strain, wound, dt, this.released ? 0.03 : 0.1);
+    if (this.strain < 0.003 && !wound) this.strain = 0;
+    const flying = this.released ? this.u >= LAST - 1.01 : this.u > LAST - 1;
+    if (flying) {
+      const step = this.released ? dt / HOME : -dt / DIVE;
+      const next = this.u + step;
+      if (this.released && this.u < LAST && next >= LAST) sound.click(0.3);
+      this.u = clamp(next, LAST - 1, LAST);
+      if (this.u === LAST) this.bound = -1;
+      return;
+    }
+    const next = approach(this.u, goal, dt, 0.09);
+    this.u += clamp(next - this.u, -TOP_SPEED * dt, TOP_SPEED * dt);
+    if (this.bound >= 0 && !this.travel && Math.abs(this.u - goal) < 0.02) this.bound = -1;
+  }
+
+  /**
+   * Straight to the form from anywhere. Nobody who asks for the kit should wait for the whole dive, so
+   * the shutter fires and the way out goes on from the scale that is in the glass now.
+   */
+  private leave(): void {
+    if (this.flat || calm.matches || this.u >= LAST - 0.01 || this.released) return;
+    const z = scaleAt(this.u);
+    let [near, far] = [LAST - 1, LAST];
+    for (let n = 0; n < 16; n++) {
+      const middle = (near + far) / 2;
+      if (scaleAt(middle) < z) near = middle;
+      else far = middle;
+    }
+    this.askBench();
+    this.expose();
+    this.released = true;
+    this.strain = 0;
+    this.lastZ = NaN;
+    this.u = near;
+    this.bound = LAST;
+  }
+
+  /** Lets the light in. It leaves the laser, crosses the picture and is answered at the far end. */
+  private fire(): void {
+    const { beam } = this;
+    beam.was = beam.t < 0 ? 0 : 1;
+    beam.t = 0;
+    sound.click(0.25);
+    this.wake(400);
+  }
+
+  private shine(dt: number): void {
+    const { beam, u } = this;
+    // nobody touched it on the way down: the mesh still has to be lit when you get there
+    if (beam.t < 0 && u > 1.42) this.fire();
+    if (beam.t > CROSSING && u < 0.4) beam.t = -1;
+    if (beam.t >= 0 && beam.t < 60) beam.t += dt;
+    if (calm.matches && beam.t >= 0) beam.t = 9;
+    this.words[1]?.classList.toggle('answered', beam.t > CROSSING);
+    const rows = this.words[2];
+    if (rows)
+      rows.classList.toggle('hit', beam.t > CROSSING * 0.6 && beam.t < CROSSING * 0.6 + 0.42);
+  }
+
+  /** The front on the chip and on the mesh, in units of 100 um from the middle, and what they leave behind. */
+  private fronts(): readonly [number, number, number, number] {
+    const { t, was } = this.beam;
+    if (t < 0) return [-1e4, -1e4, 0, 0];
+    if (t > CROSSING + 1.6) return [1e4, 1e4, 1, 0];
+    const k = t / CROSSING;
+    const answer = t > CROSSING * 0.93 ? Math.exp(-(t - CROSSING * 0.93) / 0.45) : 0;
+    return [mix(-124, 106, k), mix(-7, 11, k), was * Math.exp(-t / 0.09), answer];
+  }
+
+  /** The room goes out as light comes in, and comes back most of the way once the detectors have answered. */
+  private dimmed(): number {
+    const { u, beam } = this;
+    if (beam.t < 0) return 1;
+    const dark = 1 - 0.9 * smooth(0, 0.16, beam.t);
+    const after = mix(dark, 0.68, smooth(CROSSING, CROSSING + 0.8, beam.t));
+    return mix(1, after, smooth(0.35, 0.8, u) * (1 - smooth(2.2, 2.8, u)));
+  }
 
   /** Reduced motion: the order stays, the flight becomes a dissolve. */
   private dissolve(goal: number): void {
@@ -532,8 +673,20 @@ export class Home {
     const i = Math.min(LAST - 1, Math.floor(u));
     const index = INDEX[view.phone ? 'phone' : 'desk'];
     const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
-    const spin = at - (scaleAt(u) + intro.dolly) * DECADE;
-    const past = clamp((window.scrollY - (this.lastTop - this.approach)) / this.approach);
+    // pressed against its stop the ring gives a little, and the picture with it
+    const dolly = intro.dolly - this.strain * 0.11;
+    const z = scaleAt(u) + dolly;
+    const spin = at - z * DECADE;
+    const beyond = clamp((window.scrollY - (this.lastTop - this.approach)) / this.approach);
+    // the form waits until the board has landed
+    const asked = u < LAST ? 0 : beyond;
+    this.pastNow = calm.matches || !dt ? asked : approach(this.pastNow, asked, dt, 0.09);
+    if (Math.abs(this.pastNow - asked) < 0.002) this.pastNow = asked;
+    else this.fading = true;
+    const past = view.phone ? beyond : this.pastNow;
+    // half of a sixtieth of a second is how long this camera's shutter stays open
+    const rush = dt && !this.opening ? (Math.abs(z - this.lastZ) / dt) * Math.LN10 * (0.5 / 60) : 0;
+    this.lastZ = z;
     if (u > 2.6) this.askBench();
     let shot: Shot | null = null;
     if (this.scene) {
@@ -542,7 +695,10 @@ export class Home {
           u,
           time: this.clock,
           pointer: [this.pointer.x + intro.lamp, this.pointer.y],
-          dolly: intro.dolly,
+          dolly,
+          rush: Math.min(rush, 0.22) || 0,
+          dim: this.dimmed(),
+          beam: this.fronts(),
           exposure: intro.exposure,
           flash: intro.flash,
           spin: (spin * Math.PI) / 180,
@@ -559,7 +715,9 @@ export class Home {
       if (first) this.eye = first;
     }
     this.barrel(shot, at, spin, still);
+    const settling = this.fading;
     this.focusWords(past, dt);
+    this.fading ||= settling;
     if (shot) this.overlay(shot);
     sound.move(scaleAt(u), 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
     this.arrive(Math.round(u));
@@ -625,14 +783,22 @@ export class Home {
     const lines = [...words, ...passes];
     const wanted = lines.map((_, i): readonly [boolean, boolean] => {
       if (i >= words.length) {
-        const [from, wide, upright] = PASSES[i - words.length] ?? [0, 0, 0];
-        const inside = u > from && u < (this.view.phone ? upright : wide) && bound < 0;
+        const [a, b, c, d] = PASSES[i - words.length] ?? [0, 0, 0, 0];
+        const [from, to] = this.view.phone ? [c, d] : [a, b];
+        const inside =
+          i === lines.length - 1
+            ? this.strain > 0.12 && !this.released
+            : u > from && u < to && bound < 0;
         return [inside, !inside];
       }
-      const [before, after] = WINDOWS[i] ?? [0, 0];
+      const [wide, after] = WINDOWS[i] ?? [0, 0];
+      const before = this.view.phone ? Math.min(wide, UPRIGHT_BEFORE) : wide;
       const outside = Math.max(i - before - u, u - i - after);
       // on a long flight only the place it goes to speaks, and the form pushes the last words out
-      const barred = (bound >= 0 && bound !== i) || (i === LAST && past > 0.12);
+      const barred =
+        (bound >= 0 && bound !== i) ||
+        (i === LAST && past > 0.12) ||
+        (i === LAST - 1 && this.strain > 0.06);
       return [outside <= 0 && !barred, outside > SLACK || barred];
     });
     lines.forEach((line, i) => {
@@ -682,7 +848,7 @@ export class Home {
     }
     // scale bar
     const field = 4 * 10 ** shot.frame.z;
-    const widest = Math.min(150, shot.eye.r * 0.7);
+    const widest = view.phone ? view.width * 0.24 : Math.min(150, shot.eye.r * 0.7);
     const perMetre = (2 * shot.eye.sr) / field;
     let length = 10 ** Math.floor(Math.log10(widest / perMetre));
     for (const m of [5, 2]) {
@@ -696,20 +862,21 @@ export class Home {
     const label = russian() ? `${amount.replace('.', ',')} ${unit[2]}` : `${amount} ${unit[1]}`;
     if (this.barText && this.barText.textContent !== label) this.barText.textContent = label;
     // small windows have no gap left for it on the mesh
-    const crowded = (view.phone || view.height < 480) && shot.eye.open > 0.2;
+    const crowded = view.height < 480 && shot.eye.open > 0.2;
     // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
     const aside = smooth(0.3, 1, shot.eye.open);
     const low = Math.min(shot.eye.y + shot.eye.r * 0.7, view.height - 62);
-    const bx = mix(shot.eye.sx, view.width * 0.63, aside);
-    const by = mix(low, view.height * 0.73, aside);
+    const bx = view.phone ? view.width * 0.8 : mix(shot.eye.sx, view.width * 0.63, aside);
+    const by = view.phone ? shot.eye.y + shot.eye.r - 78 : mix(low, view.height * 0.73, aside);
     this.put(this.barLine, 'width', `${(length * perMetre).toFixed(1)}px`);
     this.put(
       this.bar,
       'transform',
       `translate(${bx.toFixed(1)}px, ${by.toFixed(1)}px) translateX(-50%)`,
     );
-    const on = crowded || this.intro.dolly !== 0 ? 0 : 1 - smooth(LAST - 0.36, LAST - 0.28, u);
+    const on = crowded || this.intro.dolly !== 0 ? 0 : 1 - smooth(LAST - 1, LAST - 0.95, u);
     this.put(this.bar, 'opacity', on.toFixed(3));
+    this.count(shot);
 
     // names on the chip
     const sizes = this.read();
@@ -723,7 +890,7 @@ export class Home {
         this.put(
           tag,
           'transform',
-          `translate(${left.toFixed(1)}px, ${(y - stem - h).toFixed(1)}px)`,
+          `translate(${left.toFixed(1)}px, ${Math.max(view.phone ? 72 : 0, y - stem - h).toFixed(1)}px)`,
         );
         this.put(tag, '--stem', `${stem}px`);
         this.put(tag, 'opacity', this.named.toFixed(3));
@@ -777,15 +944,34 @@ export class Home {
           `M${(columns[i] ?? 0).toFixed(1)} ${top - 1}V${top + 7}L${x.toFixed(1)} ${y.toFixed(1)}`,
       );
     $('.leads path', mesh)?.setAttribute('d', line.join(''));
-    const enter = scene.crossing(shot, floor - 18, -1);
-    $$('.end', mesh).forEach((end, i) => {
-      const { x = 0, y = 0 } = enter[i] ?? {};
-      this.put(
-        end,
-        'transform',
-        `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%)`,
-      );
+    // The two inputs are their own strips: each slider lies along its rail, from the rim up to the first coupler.
+    const { enter: ends } = scene.rails(shot);
+    const names = scene.crossing(shot, floor - 66, -1);
+    const starts = scene.crossing(shot, floor - 92, -1);
+    this.inputs.forEach((input, i) => {
+      const [name, from, to] = [names[i], starts[i], ends[i]];
+      if (!name || !from || !to) return;
+      const [dx, dy] = [to.x - from.x, to.y - from.y];
+      this.put(input, '--name', `${name.x.toFixed(1)}px, ${name.y.toFixed(1)}px`);
+      this.put(input, '--from', `${from.x.toFixed(1)}px, ${from.y.toFixed(1)}px`);
+      this.put(input, '--lean', `${Math.atan2(dy, dx).toFixed(4)}rad`);
+      this.put(input, '--long', `${Math.hypot(dx, dy).toFixed(1)}px`);
     });
+  }
+
+  /** On the way out one number says what is happening: how much of the world fits in the window. */
+  private count({ eye, frame }: Shot): void {
+    const { u, view } = this;
+    const out = u > LAST - 1 + 0.04 && u < LAST - 0.12;
+    this.reach?.classList.toggle('on', out && this.released);
+    if (!out) return;
+    const metres = (view.width / (2 * eye.sr)) * 4 * 10 ** frame.z;
+    const round10 = 10 ** Math.round(Math.log10(metres));
+    const unit = UNITS.find(([size]) => round10 >= size * 0.999) ?? UNITS[3];
+    const label = `${Math.round(round10 / unit[0])} ${russian() ? unit[2] : unit[1]}`;
+    if (label === this.reachShown || !this.reachText) return;
+    this.reachShown = label;
+    this.reachText.textContent = label;
   }
 
   private arrive(i: number): void {
@@ -812,6 +998,7 @@ export class Home {
     this.form?.addEventListener('focusin', () => {
       if (this.flat || this.view.phone || window.scrollY > this.lastTop - 2) return;
       this.settle();
+      this.leave();
       window.scrollTo({ top: this.lastTop, behavior: 'instant' });
     });
     document.addEventListener('visibilitychange', () => {
@@ -848,10 +1035,13 @@ export class Home {
       this.wake(1600);
     });
     this.keys();
+    this.grip();
+    this.touch();
     this.pinch();
     this.table();
     this.tilt();
     for (const link of $$<HTMLAnchorElement>('a[href^="#"]')) {
+      if (link.hash === '#request') link.addEventListener('click', () => this.leave());
       const i = STATIONS.findIndex((s) => link.hash === `#${s.id}`);
       if (i < 0 || link.closest('.menu')) continue;
       link.addEventListener('click', (event) => {
@@ -892,6 +1082,81 @@ export class Home {
       event.preventDefault();
       this.go(to);
     });
+  }
+
+  /**
+   * The ring is the zoom, and it turns under the hand one to one: the number you hold stays under the finger.
+   * It keeps some of a flick, and settles on a scale if it stops close to one. At the last scale it meets
+   * a stop. Pull past it, let go, and it runs all the way home.
+   */
+  private grip(): void {
+    const ring = $<SVGElement>('.eye .grab');
+    if (!ring) return;
+    let held: { angle: number; z: number; speed: number; at: number } | null = null;
+    const [top, bottom] = [STATIONS[0].z, STATIONS[LAST - 1]?.z ?? 0];
+    const angle = (e: PointerEvent): number =>
+      (Math.atan2(e.clientY - this.eye.y, e.clientX - this.eye.x) * 180) / Math.PI;
+    const turnTo = (z: number): void => {
+      const u = z <= bottom + 0.002 ? LAST - 1 : journeyForScale(z);
+      window.scrollTo({ top: scrollAt(u, this.view.height, this.bands), behavior: 'instant' });
+    };
+    ring.addEventListener('pointerdown', (event) => {
+      if (this.flat || this.released || calm.matches || event.button > 0) return;
+      event.preventDefault();
+      held = { angle: angle(event), z: scaleAt(this.where()), speed: 0, at: event.timeStamp };
+      ring.setPointerCapture(event.pointerId);
+      this.root.classList.add('held');
+    });
+    ring.addEventListener('pointermove', (event) => {
+      if (!held) return;
+      const now = angle(event);
+      const step = ((((now - held.angle + 180) % 360) + 360) % 360) - 180;
+      const dz = -step / DECADE;
+      const dt = Math.max(0.004, (event.timeStamp - held.at) / 1000);
+      held.angle = now;
+      held.at = event.timeStamp;
+      held.speed += (dz / dt - held.speed) * 0.35;
+      held.z = clamp(held.z + dz, bottom - 1.2, top);
+      this.pull = clamp((bottom - held.z) / 0.8);
+      turnTo(Math.max(bottom, held.z));
+      this.wake(200);
+    });
+    const drop = (event: PointerEvent): void => {
+      if (!held) return;
+      const { z, speed, at } = held;
+      held = null;
+      this.root.classList.remove('held');
+      const pulled = this.pull;
+      this.pull = 0;
+      if (event.type === 'pointerup' && pulled > 0.3) {
+        this.go(LAST, false);
+        return;
+      }
+      const flick = event.timeStamp - at > 80 ? 0 : speed;
+      let end = clamp(z + flick * 0.22, bottom, top);
+      const near = STATIONS.slice(0, LAST).find((s) => Math.abs(s.z - end) < 0.42);
+      if (near) end = near.z;
+      const s = { z: Math.max(bottom, z) };
+      if (Math.abs(s.z - end) < 0.01) return;
+      this.travel = gsap.to(s, {
+        z: end,
+        duration: clamp(0.35 + Math.abs(s.z - end) * 0.3, 0.35, 0.9),
+        ease: 'power3.out',
+        onUpdate: () => turnTo(s.z),
+        onComplete: () => (this.travel = null),
+      });
+    };
+    ring.addEventListener('pointerup', drop);
+    ring.addEventListener('pointercancel', drop);
+  }
+
+  /** A tap on the chip or on the mesh lets light in, and so does every button that says so. */
+  private touch(): void {
+    this.hand?.addEventListener('click', () => {
+      if (Math.abs(this.u - 1) < 0.35 || Math.abs(this.u - 2) < 0.35) this.fire();
+    });
+    for (const b of $$('[data-beam], [data-cancel], [data-ones]'))
+      b.addEventListener('click', () => this.fire());
   }
 
   /** Two fingers on the eyepiece zoom the dive. One finger still scrolls the page, everywhere. */

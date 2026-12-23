@@ -99,7 +99,8 @@ void main(){ vec3 N=normalize(vN), V=normalize(cameraPosition-vP);
     shared,
     unit: 1e-9,
     origin,
-    fade: ({ z }) => smooth(-7.85, -8.3, z),
+    // a narrower crust has to wait until it covers an upright screen
+    fade: ({ z }) => (reach > 16 ? smooth(-7.85, -8.3, z) : smooth(-8.12, -8.55, z)),
     update: () => {
       origin.copy(cut).add(WALL_POINT);
     },

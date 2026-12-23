@@ -147,9 +147,9 @@
 }
 .pass,
 .heads,
-.note .brief,
-.leads,
-.end {
+.brief,
+[data-beam],
+.leads {
   display: none;
 }
 @media (max-width: 560px) {
@@ -243,8 +243,10 @@
   left: auto;
   right: var(--side);
 }
-.live #crystal .pass {
+.live #crystal .pass,
+.live #kit .pass {
   top: calc(var(--bar) + 18px);
+  max-width: 12em;
   translate: none;
 }
 
@@ -276,6 +278,32 @@
   font-size: min(6.4vw, 13svh);
 }
 
+.live [data-beam] {
+  display: inline-flex;
+}
+/* The detectors answer, and then so does the page. */
+.live #chip .reply {
+  min-height: 4.2em;
+  max-width: 25em;
+  opacity: 0;
+  clip-path: inset(0 100% 0 0);
+}
+.live #chip .answered .reply {
+  opacity: 1;
+  clip-path: inset(0);
+  transition: clip-path 0.3s cubic-bezier(0.35, 0, 0.25, 1);
+}
+.live #mesh .outs li {
+  transition:
+    background-color 0.3s,
+    color 0.3s;
+}
+.live #mesh .hit .outs li {
+  background: var(--black);
+  color: var(--yellow);
+  transition-duration: 0.04s;
+}
+
 /* Plates are exposed by a mask, the upper ones from the left and the lower ones from the right. */
 .live #mesh .words {
   padding: 0;
@@ -287,7 +315,7 @@
 .live #mesh .note {
   clip-path: inset(0 0 0 calc((1 - var(--show, 0)) * 100%));
 }
-.live #mesh :is(.in, .leads, .end) {
+.live #mesh :is(.in, .leads) {
   opacity: var(--show, 0);
 }
 .live #mesh .words > *,
@@ -495,141 +523,182 @@
   .touch {
     display: inline;
   }
+  /* Upright, the picture owns the screen down to the rim, and the words get the last third. */
+  .long {
+    display: none;
+  }
+  .brief {
+    display: inline;
+  }
+  .live #wafer {
+    height: 190svh;
+  }
   .live .words {
-    padding: 0 18px;
-  }
-  .live .pass {
-    left: 18px;
-    top: calc(var(--bar) + 16px);
-    max-width: 10em;
-    font-size: min(8.4vw, 5.4svh);
-    translate: none;
-  }
-  .live #mesh .pass {
-    left: 18px;
-    right: auto;
-  }
-  .live #chip .pass {
-    top: auto;
-    bottom: 11svh;
-  }
-  .live #kit .pass {
-    top: 57svh;
+    top: var(--under);
+    padding: 0 18px calc(14px + env(safe-area-inset-bottom));
   }
   .live .words > * + * {
-    margin-top: 12px;
+    margin-top: 9px;
+  }
+  .live .words h1,
+  .live .words h2 {
+    max-width: none;
+  }
+  .live .words .lead {
+    max-width: none;
+    font-size: clamp(17px, 4.6vw, 24px);
+    line-height: 1.27;
+  }
+  .live .pass,
+  .live #mesh .pass,
+  .live #crystal .pass,
+  .live #kit .pass {
+    left: 18px;
+    right: 18px;
+    top: calc(var(--under) + 6px);
+    max-width: 11.4em;
+    font-size: min(8.4vw, 5.6svh);
+    translate: none;
   }
   .live #wafer .words {
     width: auto;
-    top: var(--under-1);
     justify-content: flex-start;
-    padding-top: 4px;
   }
   .live #wafer h1,
   [lang='ru'].live #wafer h1 {
-    font-size: min(14.4vw, 9svh);
+    font-size: min(13.4vw, 7.6svh);
+  }
+  .live #wafer .lamp {
+    display: none;
   }
   .live .tilt:not([hidden]) {
     display: inline-flex;
-    margin-top: 0;
+    margin-top: 2px;
   }
   .live #chip .words {
     left: 0;
-    padding: calc(var(--bar) + 14px) 18px 0;
+    padding-inline: 18px;
     justify-content: flex-start;
   }
   .live #chip h2 {
-    font-size: min(15vw, 9.4svh);
+    font-size: min(10vw, 6svh);
   }
-  .live #mesh .head {
-    right: 0;
-    display: block;
-    padding: 2px 18px 12px;
-  }
-  .live #mesh h2 {
-    font-size: min(7.7vw, 5svh);
-    max-width: none;
-  }
-  .live #mesh .lead {
-    margin-top: 6px;
-    max-width: none;
-    font-size: 17px;
-    line-height: 1.25;
-  }
-  .live #mesh .in,
-  .live #mesh .in-b {
+  /* the answer takes the place of the question */
+  .live #chip .reply {
+    position: absolute;
     left: 18px;
     right: 18px;
-    top: auto;
-    width: auto;
+    top: calc(min(10vw, 6svh) * 1.04 + 9px);
+    min-height: 0;
+    margin: 0;
     max-width: none;
-    translate: none;
-    bottom: calc(154px + env(safe-area-inset-bottom));
-    z-index: 1;
-    color: var(--black);
-    --thumb: var(--yellow);
+    font-size: clamp(17px, 4.6vw, 24px);
+    font-weight: 560;
+    line-height: 1.27;
   }
-  .live #mesh .in .name {
-    margin-bottom: -12px;
+  .live #chip .lead {
+    clip-path: inset(0 -9px);
+  }
+  .live #chip .answered .lead {
+    opacity: 0;
+    clip-path: inset(0 0 0 100%);
+    transition: clip-path 0.16s ease-in;
+  }
+  .live #mesh .words {
+    top: 0;
     padding: 0;
+  }
+  .live #mesh .head {
+    left: 0;
+    right: 0;
+    top: var(--under);
+    display: block;
+    padding: 0 18px;
     background: none;
   }
-  .live #mesh .in-b {
-    bottom: calc(84px + env(safe-area-inset-bottom));
+  .live #mesh h2 {
+    max-width: none;
+    font-size: min(5.9vw, 4.6svh);
+    white-space: nowrap;
+  }
+  [lang='ru'].live #mesh h2 {
+    font-size: min(7.7vw, 4.6svh);
+  }
+  .live #mesh .lead {
+    max-width: none;
+    margin-top: 3px;
+  }
+  /* Each input is a slider lying on its own strip. Only the slider itself takes the finger from the page. */
+  .live #mesh .in {
+    display: block;
+    width: 0;
+    height: 0;
+    translate: none;
   }
   .live #mesh .in input {
-    background:
-      linear-gradient(currentColor, currentColor) 50% / 100% 2px no-repeat,
-      linear-gradient(currentColor, currentColor) 50% / 2px 17px no-repeat;
+    position: absolute;
+    left: 0;
+    top: -26px;
+    width: var(--long);
+    height: 52px;
+    margin: 0;
+    transform: translate(var(--from)) rotate(var(--lean));
+    transform-origin: 0 50%;
+    touch-action: none;
   }
-  /* Upright, a row of the table becomes a column and stands over its own rail. */
+  .live #mesh .in .name {
+    position: absolute;
+    left: 0;
+    top: 0;
+    margin: 0;
+    transform: translate(var(--name)) translate(-50%, -50%);
+    font-size: 18px;
+    white-space: nowrap;
+  }
+  .live #mesh .in .what {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* Four answers stand over the picture, each tied to its own strip. The whole table is in the document. */
   .live #mesh .outs {
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(var(--bar) + env(safe-area-inset-top) + var(--otop) - 2px);
-    max-width: none;
-    display: grid;
-    grid-template-columns: 74px 1fr;
-    padding: 0 10px 8px 18px;
-    background: var(--yellow);
-    clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
+    top: calc(var(--bar) + env(safe-area-inset-top) + 10px);
+    padding: 0 12px;
   }
   .live #mesh .outs ol {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-  }
-  .live #mesh .outs li,
-  .live #mesh .heads {
-    position: static;
-    translate: none;
-    display: grid;
-    grid-template: repeat(5, 23px) / 1fr;
-    gap: 0;
-    padding: 0;
-    font-size: 16px;
-    line-height: 23px;
+    gap: 8px;
   }
   .live #mesh .outs li {
-    text-align: center;
-  }
-  .live #mesh .heads :is(span:nth-of-type(n), .brief) {
+    position: static;
+    translate: none;
     display: block;
-    visibility: visible;
+    padding: 5px 0 6px;
+    text-align: center;
+    line-height: 1.15;
   }
-  .live #mesh .heads span.long:nth-of-type(n),
-  .live #mesh .outs .eq i:last-child {
+  .live #mesh .outs li > :is(b, span) {
+    display: block;
+  }
+  .live #mesh .outs li > .eq,
+  .live #mesh .outs li > span:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .live #mesh .heads {
     display: none;
   }
-  .live #mesh .outs .eq {
-    display: contents;
-  }
-  .live #mesh .outs .eq span {
-    font-size: 16px;
-  }
   .live #mesh .outs output {
-    font-size: 18px;
-    line-height: 23px;
+    font-size: 21px;
   }
   .leads {
     display: block;
@@ -643,73 +712,44 @@
     stroke-width: 2;
     pointer-events: none !important;
   }
-  .end {
-    display: block;
-    position: absolute;
-    left: 0;
-    top: 0;
-    min-width: 24px;
-    background: var(--yellow);
-    font-weight: 800;
-    line-height: 24px;
-    text-align: center;
-    pointer-events: none !important;
-  }
   .live #mesh .play {
     right: 0;
-    padding: 162px 18px calc(12px + env(safe-area-inset-bottom));
-    justify-content: space-between;
+    padding: 0 18px calc(12px + env(safe-area-inset-bottom));
     flex-wrap: nowrap;
     gap: 14px;
+    background: none;
   }
   .live #mesh .play .mark {
     flex: 1;
     padding: 4px 8px;
     font-size: 16px;
-    min-height: 52px;
+    min-height: 50px;
   }
   .live #mesh .play .link,
-  .live #mesh .note .long {
+  .live #mesh .note {
     display: none;
   }
-  .live #mesh .note {
-    left: 0;
-    bottom: calc(226px + env(safe-area-inset-bottom));
-    max-width: none;
-    padding: 8px 18px 2px;
-    font-size: 16px;
-  }
-  .live #mesh .note .brief {
-    display: inline;
-  }
-  .live #waveguide .words {
-    padding: calc(var(--bar) + 10px) 18px calc(18px + env(safe-area-inset-bottom));
-  }
   .live #waveguide h2 {
-    font-size: min(9vw, 6svh);
-    max-width: 8em;
+    font-size: min(7.6vw, 5svh);
   }
   .live #waveguide .huge {
     order: 1;
-    font-size: min(34vw, 20svh);
+    margin: 2px 0 0 -0.04em;
+    font-size: min(27vw, 14svh);
   }
   .live #waveguide .per {
     order: 2;
-    max-width: none;
     /* the comma hangs a fifth of the figure below the line */
-    margin-top: calc(min(34vw, 20svh) * 0.17);
+    margin-top: calc(min(27vw, 14svh) * 0.13);
   }
+  /* the picture carries both dimensions, so the paragraph about them stays in the document */
   .live #waveguide .lead {
-    order: 3;
-    max-width: none;
-    margin-top: 4px;
-    font-size: 17px;
-    font-weight: 500;
+    display: none;
   }
   .live #waveguide .note {
     order: 4;
     max-width: none;
-    margin-top: 8px;
+    margin-top: 5px;
     font-size: 16px;
   }
   .live #waveguide .huge a {
@@ -718,27 +758,34 @@
   }
   .live #crystal .words {
     display: block;
-    padding-top: calc(var(--bar) + 12px);
+    padding-top: 0;
   }
   .live #crystal h2 {
-    font-size: min(12vw, 7.6svh);
+    max-width: none;
+    font-size: min(9.4vw, 5.8svh);
   }
   .live #crystal .lead {
-    margin-top: 12px;
-    max-width: 17em;
+    max-width: none;
+    margin-top: 8px;
   }
   .live #crystal .note {
     display: none;
   }
   .live #kit {
-    height: 190svh;
+    height: 165svh;
   }
   .live #kit .words {
+    top: 0;
     width: auto;
-    padding-bottom: calc(26px + env(safe-area-inset-bottom));
+    padding-bottom: calc(18px + env(safe-area-inset-bottom));
   }
   .live #kit h2 {
-    font-size: min(13.4vw, 8.6svh);
+    font-size: min(10.6vw, 6.4svh);
+  }
+}
+@media (max-width: 759px) and (max-height: 700px) {
+  .live #wafer .tilt:not([hidden]) {
+    display: none;
   }
 }
 /* Low, wide windows: a laptop with half the screen taken. */
@@ -883,22 +930,6 @@
   }
   .live #kit h2 {
     font-size: min(12vw, 7.4svh);
-  }
-  /* a short phone keeps the space for the mesh: sliders share a line, the caveat stays in the paper */
-  .live #mesh .in,
-  .live #mesh .in-b {
-    bottom: calc(78px + env(safe-area-inset-bottom));
-    right: calc(50% + 9px);
-  }
-  .live #mesh .in-b {
-    left: calc(50% + 9px);
-    right: 18px;
-  }
-  .live #mesh .in .name {
-    margin-bottom: -5px;
-  }
-  .live #mesh .play {
-    padding-top: 95px;
   }
   .live #mesh .note {
     display: none;

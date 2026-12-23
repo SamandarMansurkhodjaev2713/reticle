@@ -25,41 +25,39 @@ export const round = (x: number, y: number, r: number): Layout => ({
   sr: r,
 });
 
+/** Upright, how much lower the glass comes between two scales, as a share of the height. */
+export const LOWER = 0.1;
+
 /** Every scale gets its own staging: the eyepiece moves and changes size with the argument. */
 export function layouts({ width: w, height: h, phone }: View): readonly Layout[] {
   if (phone) {
+    // The glass is wider than the screen and runs off three of its edges. Its lower rim is an arc
+    // across the page, under the thumb, and the words stand below it.
     const top = 64;
-    const free = h - top;
-    const r1 = Math.min(w * 0.435, free * 0.27);
-    const r2 = Math.min(w * 0.435, free * 0.26);
-    const r4 = Math.min(w * 0.4, free * 0.21);
-    // what the table above and the sliders below leave for the mesh
     const short = h <= 700;
-    const ceiling = short ? 250 : 282;
-    const floor = h - (short ? 163 : 254);
+    const r = Math.min(w * 1.02, h * 0.55);
+    const lens = (share: number, sr: number, sy = 0.5, sx = 0.5): Layout => {
+      const rim = h * share;
+      const side = Math.min(w, (rim - top) * 0.9);
+      return {
+        x: w / 2,
+        y: rim - r,
+        r,
+        sx: w * sx,
+        sy: top + (rim - top) * sy,
+        sr: side * sr,
+      };
+    };
+    // on the mesh the strips run from the inputs above the rim to four plates under the header
+    const rim = h * (short ? 0.73 : 0.77);
+    const unit = (rim - 205) / 4.96;
     return [
-      round(w / 2, top + r1 * 1.15, r1),
-      round(w / 2, h - r2 * 1.15 - Math.max(20, (h - 600) * 0.34), r2),
-      {
-        x: w / 2,
-        y: h * 0.47,
-        r: w * 0.44,
-        sx: w / 2,
-        sy: ceiling + (floor - ceiling) * 0.46,
-        sr: Math.min(w * 0.5, (floor - ceiling) * 0.49),
-      },
-      short
-        ? { ...round(w * 0.6, h * 0.385, h * 0.148), sr: h * 0.23 }
-        : { ...round(w * 0.56, h * 0.42, r4), sr: r4 * 1.55 },
-      {
-        x: w / 2,
-        y: h * 1.02,
-        r: Math.min(w * 0.98, h * 0.5),
-        sx: w * 0.52,
-        sy: h * 0.72,
-        sr: w * 0.5,
-      },
-      { ...round(w * 0.55, h * 0.3, 24), sr: Math.min(w * 0.86, h * 0.4) },
+      lens(short ? 0.58 : 0.61, 0.66, 0.53),
+      lens(short ? 0.58 : 0.64, 0.92, 0.5),
+      { x: w / 2, y: rim - r, r, sx: w / 2, sy: 165 + unit * 1.16, sr: unit * 2 },
+      lens(short ? 0.58 : 0.63, 0.7, 0.48, 0.56),
+      lens(short ? 0.64 : 0.67, 0.66, 0.5),
+      { ...round(w * 0.5, h * 0.36, 24), sr: Math.min(w * 1.42, h * 0.64) },
     ];
   }
   if (h < 480) {
@@ -110,7 +108,10 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
 }
 
 /** Where on the barrel the index mark sits at each station, degrees clockwise from the top. */
-export const INDEX = { desk: [-48, 48, 0, 44, -24, 0], phone: [0, 0, 0, 0, 0, 0] } as const;
+export const INDEX = {
+  desk: [-48, 48, 0, 44, -24, 0],
+  phone: [180, 180, 180, 180, 180, 180],
+} as const;
 
 export const viewNow = (): View => {
   const width = document.documentElement.clientWidth;
