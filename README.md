@@ -28,14 +28,14 @@ Playwright needs its browsers once: `npx playwright install chromium webkit`.
 
 ## How it works
 
-| Where         | What                                                    |
-| ------------- | ------------------------------------------------------- |
-| `src/content` | All words, one file per language                        |
-| `src/pages`   | HTML for every page, written at build time              |
-| `src/state`   | Scroll to scale, screen layouts, the optics             |
-| `src/gl`      | Renderer, camera, focus, one file per scale in `levels` |
-| `src/ui`      | Page behaviour: the dive, menu, form, sound             |
-| `art`         | Blender script and scene of the kit                     |
+| Where         | What                                                            |
+| ------------- | --------------------------------------------------------------- |
+| `src/content` | All words, one file per language                                |
+| `src/pages`   | HTML for every page, written at build time                      |
+| `src/state`   | Scroll to scale, screen layouts, the optics                     |
+| `src/gl`      | Renderer, camera, focus, one file per scale in `levels`         |
+| `src/ui`      | Page behaviour: the dive, menu, form, sound                     |
+| `art`         | Scripts that draw the die and the board, model and bake the kit |
 
 `src/state/optics.ts` solves the mesh twice. `propagate` carries a complex wave through couplers and phase shifters; `multiply` uses the matrix. The page shows both.
 

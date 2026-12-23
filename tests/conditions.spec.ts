@@ -51,13 +51,13 @@ test('on the mesh nothing covers anything', async ({ page, isMobile }) => {
       const parts = '.top, #mesh .head, #mesh .outs li, #mesh .play';
       const boxes = [...document.querySelectorAll(parts)].map((e) => e.getBoundingClientRect());
       const over = (a: DOMRect, b: DOMRect) =>
-        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
-        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
       return boxes.flatMap((a, i) =>
         boxes.slice(i + 1).flatMap((b, j) => (over(a, b) ? [`${i} and ${i + 1 + j}`] : [])),
       );
     });
-    // the head tucks one pixel under the header, so no seam shows between them
+    // plates of one colour tuck a pixel or two under each other, so no seam shows between them
     expect(hits, `${width}x${height}`).toEqual([]);
   }
 });

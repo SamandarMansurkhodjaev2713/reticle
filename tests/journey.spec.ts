@@ -139,7 +139,7 @@ test('words are never left half faded, and one line is said between scales', asy
   await page.goto(HOME);
   await ready(page);
   for (const [stop, line] of [
-    [0.5, 'chip'],
+    [0.3, 'chip'],
     [2.55, 'waveguide'],
     [3.5, 'crystal'],
   ] as const) {
@@ -212,7 +212,7 @@ test('the menu can change its mind half way', async ({ page }) => {
   await opener.click();
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.locator('[aria-current=true]')).toBeFocused();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(480);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(900);

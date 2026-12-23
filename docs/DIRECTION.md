@@ -45,9 +45,11 @@ Two fingers zoom the dive. One finger always scrolls the page.
 | The header is solid paper                      | The form and the eyepiece both pass under it                                                       |
 | Yellow plates under words on the mesh          | Text over moving light failed contrast. Plates belong to the page, not to the scene                |
 | The dive ends on the roughest spot of the wall | The sentence there is about walls                                                                  |
+| One drawing of the die for three scales        | The chip on the wafer, under the lens and in the socket is the same object, down to its lettering  |
+| One line of text between two scales            | The barrel is crossing the page; the line gives the eye something to compare the scale with        |
 | WebGL 2                                        | Nothing in the scene needs more, and every target browser has it                                   |
 | Upright layout for portrait tablets            | The wide staging left the numbers overlapping at 768 px                                            |
 
 ## Models
 
-Wafer, chip, mesh, waveguide and crystal are built in code from their real dimensions. The kit is modelled and lit in Blender by `art/kit.py`: a 260 × 180 mm bevelled case, a 1.6 mm board, a socketed package, eight fibre patch leads and a soft lamp overhead; the lamp's light is baked.
+Wafer, chip, mesh, waveguide and crystal are built in code from their real dimensions. The kit is modelled and lit in Blender by `art/kit.py`: a 260 × 180 mm bevelled case, a 1.6 mm board, a socketed package, eight fibre patch leads and a soft lamp overhead; the lamp's light is baked. Copper, solder mask, gold and silkscreen of the board, and the metal and oxide of the die, are drawn by `art/print.mjs`; the parts stand where `art/board.json` puts them, in the drawing and in Blender alike.

@@ -31,7 +31,7 @@ export class Stage {
   ) {
     this.engine = new Engine(context, quality);
     this.light = new LightField(inputs);
-    this.die = print(`${base}models/die.webp`, {
+    this.die = print(`${base}models/die${rich ? '' : '-small'}.webp`, {
       width: rich ? 1664 : 1040,
       height: rich ? 1280 : 800,
       channels: 2,

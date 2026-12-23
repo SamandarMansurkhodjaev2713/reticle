@@ -17,7 +17,7 @@
 
 **Focus.** Every pixel stores a signed circle of confusion, `aperture × (depth − focus) / depth`. On the way down focus leads the camera by up to 3.5% of the distance, so the next layer sharpens first.
 
-**Words are there or they are not.** Scroll only decides which; the change takes a fixed time, 0.24 s to come into focus and 0.14 s to leave, so a page left standing anywhere is never half faded. They appear within 0.17 of a station and go beyond 0.20, and the gap between the two stops a flicker. On the mesh words stand on plates, and plates are exposed by an edge that crosses them. On a flight from the menu only the place it goes to speaks.
+**Words are there or they are not.** Scroll only decides which; the change takes a fixed time, 0.24 s to come into focus and 0.14 s to leave, so a page left standing anywhere is never half faded. Each text has a window along the scroll, read off the path of the barrel, in which its place is free, and one text starts only when the last one has gone. On the mesh words stand on plates, and plates are exposed by an edge that crosses them. On a flight from the menu only the place it goes to speaks.
 
 **Between two scales one line is said.** It is written from left to right in the same 0.24 s, while the barrel crosses the page, and gives the eye something to compare the scale with.
 

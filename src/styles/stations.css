@@ -281,7 +281,7 @@
   padding: 0;
   opacity: calc(var(--show, 0) * 50);
 }
-.live #mesh :is(.head, .play, .outs) {
+.live #mesh :is(.head, .play, .outs li, .outs .heads) {
   clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
 }
 .live #mesh .note {
@@ -471,7 +471,6 @@
   align-items: flex-start;
   width: min(52vw, 900px);
   padding-bottom: 9svh;
-  opacity: calc(var(--show, 0) * (1 - var(--past, 0) * 2));
 }
 .live #kit h2 {
   font-size: min(6.2vw, 13svh);
@@ -593,6 +592,7 @@
     grid-template-columns: 74px 1fr;
     padding: 0 10px 8px 18px;
     background: var(--yellow);
+    clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
   }
   .live #mesh .outs ol {
     display: grid;

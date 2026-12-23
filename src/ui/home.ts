@@ -34,14 +34,28 @@ const [MOVING, ALIVE, STILL] = [1, 2, 4];
 /** The intro starts this many powers of ten closer, over one die. */
 const CLOSE = -0.6;
 
-/** Lines said between two scales: from and to, in journey positions. */
-const PASSES = [
-  [0.24, 0.5],
-  [1.24, 1.46],
-  [2.38, 2.74],
-  [3.32, 3.68],
-  [4.26, 4.64],
+/**
+ * How long before and after its station, in journey positions, each text has its place to itself.
+ * Read off the path of the barrel: before that it is still on its way there, after that it leaves.
+ */
+const WINDOWS = [
+  [0, 0.17],
+  [0.34, 0.17],
+  [0.12, 0.09],
+  [0.27, 0.13],
+  [0.3, 0.06],
+  [0.2, 0],
 ] as const;
+/** Lines said between two scales: from and to. Upright, the first barrel clears its line for longer. */
+const PASSES = [
+  [0.24, 0.38, 0.48],
+  [1.22, 1.5, 1.5],
+  [2.44, 2.7, 2.7],
+  [3.2, 3.64, 3.64],
+  [4.26, 4.66, 4.66],
+] as const;
+/** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
+const SLACK = 0.03;
 /** Seconds a line of text takes to come into focus, and to leave. Time, not scroll: it never hangs half way. */
 const [ARRIVE, LEAVE] = [0.24, 0.14];
 
@@ -77,6 +91,8 @@ export class Home {
   private readonly shown = new Map<HTMLElement, { now: number; on: boolean }>();
   private fading = false;
   private bound = -1;
+  private named = 0;
+  private measured = 0;
   private shownPower = NaN;
   private readonly dims = $$('.dims span');
   private readonly dimLines = $('.dims path');
@@ -592,31 +608,49 @@ export class Home {
   }
 
   private focusWords(past: number, dt: number): void {
-    const { u, bound } = this;
+    const { u, bound, words, passes } = this;
     this.fading = false;
-    this.words.forEach((w, i) => {
-      const away = Math.abs(u - i);
-      // words leave before the barrel starts to move; the mesh fills the window, so it clears first
-      const [near, far] = i === 2 ? [0.09, 0.12] : [0.17, 0.2];
-      // on a long flight only the place it goes to speaks
-      const passing = bound >= 0 && bound !== i;
-      const show = this.reveal(w, away < near && !passing, away > far || passing, dt);
+    const lines = [...words, ...passes];
+    const wanted = lines.map((_, i): readonly [boolean, boolean] => {
+      if (i >= words.length) {
+        const [from, wide, upright] = PASSES[i - words.length] ?? [0, 0, 0];
+        const inside = u > from && u < (this.view.phone ? upright : wide) && bound < 0;
+        return [inside, !inside];
+      }
+      const [before, after] = WINDOWS[i] ?? [0, 0];
+      const outside = Math.max(i - before - u, u - i - after);
+      // on a long flight only the place it goes to speaks, and the form pushes the last words out
+      const barred = (bound >= 0 && bound !== i) || (i === LAST && past > 0.12);
+      return [outside <= 0 && !barred, outside > SLACK || barred];
+    });
+    lines.forEach((line, i) => {
+      const [near, far] = wanted[i] ?? [false, true];
+      // one text at a time: the next begins when the last one has gone
+      const free = lines.every((other) => other === line || !this.shown.get(other)?.now);
+      const show = this.reveal(line, near && free, far, dt);
+      if (i >= words.length) {
+        this.put(line, '--show', show.toFixed(3));
+        return;
+      }
       const between = show > 0 && show < 1;
       // The lens focuses words, and in the intro the heading together with the wafer.
       // On the mesh they stand on plates, and plates are exposed by a mask, see stations.css.
       const hunting = i === 0 ? Math.abs(this.intro.defocus) * (this.view.phone ? 5 : 8) : 0;
       const soft = i === 2 ? 0 : between ? (1 - show) * (this.view.phone ? 9 : 14) : hunting;
-      w.classList.toggle('on', show > 0.5 && !(i === LAST && past > 0.4));
-      this.put(w, '--show', show.toFixed(3));
-      this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
-      this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
-      if (i === LAST) this.put(w, '--past', past.toFixed(3));
+      line.classList.toggle('on', show > 0.5);
+      this.put(line, '--show', show.toFixed(3));
+      this.put(line, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
+      this.put(line, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
     });
-    this.passes.forEach((line, i) => {
-      const [from, to] = PASSES[i] ?? [0, 0];
-      const inside = u > from && u < to && bound < 0;
-      this.put(line, '--show', this.reveal(line, inside, !inside, dt).toFixed(3));
-    });
+    // waiting for the place to be free is a reason to draw the next frame too
+    if (wanted.some(([near], i) => near && !this.shown.get(lines[i] ?? this.root)?.on))
+      this.fading = true;
+
+    // names and dimensions belong to a picture that has arrived
+    const close = (i: number): boolean => Math.abs(u - i) < 0.17 && (bound < 0 || bound === i);
+    const [tag, dim] = [this.tags[0], this.dims[0]];
+    this.named = tag ? this.reveal(tag, close(1), !close(1), dt) : 0;
+    this.measured = dim ? this.reveal(dim, close(3), !close(3), dt) : 0;
   }
 
   private overlay(shot: Shot): void {
@@ -660,9 +694,8 @@ export class Home {
     this.put(this.bar, 'opacity', on.toFixed(3));
 
     // names on the chip
-    const near = 1 - smooth(0.1, 0.24, Math.abs(u - 1));
     const sizes = this.read();
-    if (this.scene && near > 0) {
+    if (this.scene && this.named > 0) {
       const stem = view.phone ? 26 : 44;
       this.scene.tags(shot).forEach(({ x, y }, i) => {
         const tag = this.tags[i];
@@ -675,12 +708,12 @@ export class Home {
           `translate(${left.toFixed(1)}px, ${(y - stem - h).toFixed(1)}px)`,
         );
         this.put(tag, '--stem', `${stem}px`);
-        this.put(tag, 'opacity', near.toFixed(3));
+        this.put(tag, 'opacity', this.named.toFixed(3));
       });
     } else for (const tag of this.tags) this.put(tag, 'opacity', '0');
 
     // the sawn end of the strip carries its two dimensions
-    const measured = this.scene ? (this.shown.get(this.words[3] ?? this.root)?.now ?? 0) : 0;
+    const measured = this.scene ? this.measured : 0;
     this.put(this.dimLines, 'opacity', measured.toFixed(3));
     for (const d of this.dims) this.put(d, 'opacity', measured.toFixed(3));
     if (this.scene && measured > 0) {

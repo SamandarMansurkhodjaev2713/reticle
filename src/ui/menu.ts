@@ -154,10 +154,22 @@ export function menu(hooks: MenuHooks): void {
   opener.addEventListener('click', open);
   for (const grab of $$<SVGElement>('.eye .grab')) grab.addEventListener('click', open);
   $('[data-close]', dialog)?.addEventListener('click', () => (opening ? close() : run(1)));
-  dialog.addEventListener('cancel', (event) => {
+  const turn = (event: Event): void => {
     event.preventDefault();
     if (opening) close();
     else run(1);
+  };
+  // A browser lets a page refuse `cancel` only once per click, so a second Escape would shut the
+  // menu in one frame. The key is taken before that; `cancel` is left for the back gesture.
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') turn(event);
+  });
+  dialog.addEventListener('cancel', turn);
+  dialog.addEventListener('close', () => {
+    gsap.killTweensOf(state);
+    state.open = 0;
+    opening = false;
+    opener.setAttribute('aria-expanded', 'false');
   });
   stops.forEach((stop, i) => {
     stop.addEventListener('focus', () => look(i));

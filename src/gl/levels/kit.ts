@@ -121,15 +121,16 @@ export async function kit(base: string, rich: boolean, face: Texture): Promise<K
   MeshoptDecoder.useWorkers(1);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [baked, wide] = rich ? [1536, 2560] : [1024, 1280];
+  const size = rich ? '' : '-small';
   const [model, light, shade, board] = await Promise.all([
     loader.loadAsync(`${base}models/kit.glb`),
-    print(`${base}models/kit-light.webp`, { width: baked, height: baked, channels: 4 }),
+    print(`${base}models/kit-light${size}.webp`, { width: baked, height: baked, channels: 4 }),
     print(`${base}models/kit-shade.webp`, {
       width: baked * 0.75,
       height: baked * 0.75,
       channels: 1,
     }),
-    print(`${base}models/board.webp`, {
+    print(`${base}models/board${size}.webp`, {
       width: wide,
       height: Math.round((wide * 1.62) / 2.42),
       channels: 2,
