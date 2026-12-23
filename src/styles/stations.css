@@ -252,10 +252,12 @@
 }
 .live #mesh .in {
   position: absolute;
-  left: var(--ix);
-  top: var(--iy);
+  left: 0;
+  top: 0;
   width: var(--iw);
-  translate: 0 calc(-100% + 24px);
+  /* moved by translate, so following the scene never lays the page out again */
+  --y: var(--iy);
+  translate: var(--ix) calc(var(--y) - 100% + 24px);
   color: #fff;
   --thumb: #14171c;
 }
@@ -270,7 +272,7 @@
   line-height: 1.3;
 }
 .live #mesh .in-b {
-  top: var(--jy);
+  --y: var(--jy);
 }
 .live #mesh .in input {
   background:
@@ -281,14 +283,14 @@
 .live #mesh .outs li {
   position: absolute;
   right: var(--side);
-  top: calc(var(--oy) - 6px);
+  top: 0;
   display: flex;
   gap: 16px;
   padding: 7px 12px 8px;
   border: 0;
   background: var(--yellow);
   color: var(--black);
-  translate: 0 -50%;
+  translate: 0 calc(var(--oy) - 50% - 6px);
 }
 .live #mesh .outs li:nth-child(1) {
   --oy: var(--o0);
