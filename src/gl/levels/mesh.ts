@@ -151,7 +151,7 @@ void main(){
   float phase=0.5+0.5*field/max(sqrt(q),1e-3);
   float swell=0.86+0.14*sin(vAlong.x*2.4-uTime*2.6);
   c*=1.0-0.8*min(1.0,q);
-  c+=mix(vec3(1.0,0.17,0.02)*3.0,vec3(1.0,0.56,0.24)*3.9,smoothstep(0.0,1.0,phase))*q*swell*mix(0.55,1.0,vLift);`
+  c+=mix(vec3(1.0,0.31,0.075)*3.4,vec3(1.0,0.56,0.24)*3.9,smoothstep(0.0,1.0,phase))*q*swell*mix(0.55,1.0,vLift);`
       : ''
   }
   gl_FragColor=vec4(c,coc(vDepth));

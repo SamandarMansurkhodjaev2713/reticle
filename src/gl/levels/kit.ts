@@ -21,7 +21,7 @@ import { makeShared, physical, PLAIN_VERTEX, surface } from '../material';
 import type { Level } from '../types';
 
 /** The bake is stored as sRGB and divided by this so it fits in eight bits (printed by art/kit.py). */
-const LIGHT_SCALE = 1.0534580945968628;
+const LIGHT_SCALE = 1.0539097785949707;
 /** The die's face stands this far above the table, in units of 100 mm. */
 const DIE_TOP = 0.3069;
 

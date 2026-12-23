@@ -113,17 +113,28 @@
 }
 @media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
   .menu {
-    --size: 112svh;
+    --size: 100svh;
     --mx: calc(var(--size) * -0.385);
-    --my: 46svh;
+    --my: 48svh;
   }
   .stops a {
     font-size: min(8vw, 34px);
     padding: 4px 10px;
   }
   .stops .aside a {
-    font-size: 19px;
+    left: 18px;
+    right: auto;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    font-size: 17px;
+  }
+  .stops .aside + .aside a {
+    left: auto;
     right: 18px;
+    bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+  .menu .sound {
+    right: 18px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
   }
   .hint {
     display: none;
