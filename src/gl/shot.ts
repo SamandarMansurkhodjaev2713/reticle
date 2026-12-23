@@ -106,7 +106,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
   const upright = view.phone ? smooth(-2.6, -3.7, z) * (1 - smooth(-4.4, -5.6, z)) : 0;
   const sway = view.phone ? 0.05 : 0.09;
   // Beside the form the camera comes round to the fibre ends, close enough to see which are lit.
-  const near = view.phone ? 0 : smooth(0, 1, m.past);
+  const near = view.phone ? 0 : smooth(0, 0.8, m.past);
   const benchPose: Pose = {
     target: PORTS.target.clone().multiplyScalar(near),
     azimuth: mix(BENCH_POSE.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,

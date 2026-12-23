@@ -204,6 +204,8 @@ export function language(): void {
     link.addEventListener('click', (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
       event.preventDefault();
+      // Safari does not focus a link it clicks; a reader has to stay where the switch is
+      link.focus({ preventScroll: true });
       const { href } = link;
       change(href + location.hash, true).catch(() => location.assign(href));
     });

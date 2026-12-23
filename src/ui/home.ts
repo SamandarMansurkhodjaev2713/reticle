@@ -51,13 +51,16 @@ const PASSES = [
   [0.24, 0.38, 0.48],
   [1.22, 1.5, 1.5],
   [2.44, 2.7, 2.7],
-  [3.2, 3.64, 3.64],
+  [3.24, 3.64, 3.64],
   [4.26, 4.66, 4.66],
 ] as const;
 /** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
 const SLACK = 0.03;
 /** Seconds a line of text takes to come into focus, and to leave. Time, not scroll: it never hangs half way. */
 const [ARRIVE, LEAVE] = [0.24, 0.14];
+
+/** Share of a screen the camera takes to come round to the form. Upright, the form scrolls in as usual. */
+const APPROACH = 0.6;
 
 /** Sizes the overlay needs. Read together when something changed, never inside a frame. */
 interface Sizes {
@@ -106,7 +109,10 @@ export class Home {
   private scene: Scene | null = null;
   private view: View = viewNow();
   private bands: Band[] = [];
+  private readonly form = $('.last .request');
+  /** Scroll position where the form stands at rest, and how far before it the page leaves the kit. */
   private lastTop = 0;
+  private approach = 1;
   private u = 0;
   private station = -1;
   private frame = 0;
@@ -329,7 +335,9 @@ export class Home {
       const box = s.getBoundingClientRect();
       return { top: box.top + y, height: box.height };
     });
-    this.lastTop = (this.last?.getBoundingClientRect().top ?? 0) + y;
+    this.approach = this.view.height * (this.view.phone ? 1 : APPROACH);
+    const lead = this.view.phone ? 0 : this.approach;
+    this.lastTop = (this.last?.getBoundingClientRect().top ?? 0) + y + lead;
     const all = layouts(this.view);
     const [first, second] = [all[0], all[1]];
     if (first && second) {
@@ -348,6 +356,10 @@ export class Home {
     const head = (mesh && $('.head', mesh)?.offsetHeight) ?? 0;
     // upright, the table hangs below the heading: put it there before asking where it ends
     this.put(mesh, '--otop', `${head.toFixed(1)}px`);
+    // the form sticks where its heading is just below the header, however tall it is
+    const top = this.last ? parseFloat(getComputedStyle(this.last).paddingTop) : 0;
+    const low = this.view.height - top - (this.form?.offsetHeight ?? 0);
+    this.put(this.form, '--low', `${low.toFixed(1)}px`);
     this.sizes = {
       tags: this.tags.map((t) => ({ w: t.offsetWidth, h: t.offsetHeight })),
       table: table ? table.offsetTop + table.offsetHeight : 0,
@@ -521,7 +533,7 @@ export class Home {
     const index = INDEX[view.phone ? 'phone' : 'desk'];
     const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
     const spin = at - (scaleAt(u) + intro.dolly) * DECADE;
-    const past = clamp((window.scrollY - (this.lastTop - view.height)) / view.height);
+    const past = clamp((window.scrollY - (this.lastTop - this.approach)) / this.approach);
     if (u > 2.6) this.askBench();
     let shot: Shot | null = null;
     if (this.scene) {
@@ -645,6 +657,12 @@ export class Home {
     // waiting for the place to be free is a reason to draw the next frame too
     if (wanted.some(([near], i) => near && !this.shown.get(lines[i] ?? this.root)?.on))
       this.fading = true;
+
+    if (this.form && !this.view.phone) {
+      const show = this.reveal(this.form, past > 0.5, past < 0.42, dt);
+      this.form.classList.toggle('on', show > 0.5);
+      this.put(this.form, '--show', show.toFixed(3));
+    }
 
     // names and dimensions belong to a picture that has arrived
     const close = (i: number): boolean => Math.abs(u - i) < 0.17 && (bound < 0 || bound === i);
@@ -787,9 +805,14 @@ export class Home {
       const { width } = this.view;
       this.measure();
       this.scene?.resize(this.view);
-      if (this.view.width !== width && window.scrollY < this.lastTop - this.view.height)
-        this.jump(i);
+      if (this.view.width !== width && window.scrollY < this.lastTop - this.approach) this.jump(i);
       this.wake(200);
+    });
+    // the keyboard may reach a form that is not on show yet: bring the page to it
+    this.form?.addEventListener('focusin', () => {
+      if (this.flat || this.view.phone || window.scrollY > this.lastTop - 2) return;
+      this.settle();
+      window.scrollTo({ top: this.lastTop, behavior: 'instant' });
     });
     document.addEventListener('visibilitychange', () => {
       this.before = this.drawn = performance.now();
@@ -800,6 +823,7 @@ export class Home {
       this.sizes = null;
       this.wake(50);
     });
+    if (this.form) watch.observe(this.form);
     for (const part of [...this.tags, ...$$('.head, .outs, .play, .note', this.words[2])])
       watch.observe(part);
     onLanguage(() => {

@@ -182,16 +182,16 @@
   height: 235svh;
 }
 .live #mesh {
-  height: 270svh;
+  height: 215svh;
 }
 .live #waveguide {
-  height: 245svh;
+  height: 230svh;
 }
 .live #crystal {
-  height: 260svh;
+  height: 205svh;
 }
 .live #kit {
-  height: 190svh;
+  height: 145svh;
 }
 .live .still {
   position: absolute;
@@ -362,7 +362,7 @@
   /* half a plate is 18 px */
   translate: 0 calc(var(--oy) - 100% - 17px);
   padding-block: 5px 0;
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.2;
 }
 .live #mesh .heads span:nth-of-type(1) {
@@ -389,6 +389,7 @@
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+  color: transparent;
 }
 .live #mesh .outs .eq {
   font-size: 18px;
@@ -676,7 +677,7 @@
     bottom: calc(226px + env(safe-area-inset-bottom));
     max-width: none;
     padding: 8px 18px 2px;
-    font-size: 15px;
+    font-size: 16px;
   }
   .live #mesh .note .brief {
     display: inline;
@@ -728,6 +729,9 @@
   }
   .live #crystal .note {
     display: none;
+  }
+  .live #kit {
+    height: 190svh;
   }
   .live #kit .words {
     width: auto;

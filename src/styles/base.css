@@ -125,7 +125,7 @@ sub {
   max-width: 23em;
 }
 .small {
-  font-size: 17px;
+  font-size: clamp(19px, 1.4vw, 23px);
   line-height: 1.4;
   max-width: 34em;
 }
@@ -448,7 +448,7 @@ html:not([data-page='home']) .top {
   justify-content: space-between;
   gap: 8px 48px;
   padding: 30px var(--side) calc(34px + env(safe-area-inset-bottom));
-  font-size: 17px;
+  font-size: 18px;
 }
 .foot p:last-child {
   max-width: 30em;
@@ -471,6 +471,9 @@ html:not([data-page='home']) .top {
   }
 }
 @media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
+  .small {
+    font-size: 17px;
+  }
   :root {
     --bar: 60px;
   }

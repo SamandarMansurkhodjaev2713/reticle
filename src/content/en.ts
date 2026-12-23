@@ -70,14 +70,14 @@ export const en = {
     alt: 'The end of a sawn waveguide in glass, light running along it with a thin haze of field outside',
   },
   crystal: {
-    pass: 'One flu virus would fill this view.',
+    pass: 'A little closer, and one flu virus would fill the view.',
     title: 'Can it be made?',
     lead: 'Yes, on an ordinary silicon line. We only ask for smoother walls.',
     note: 'On the left, silicon: 0.543 nm from cell to cell. On the right, glass. The wall between them wanders by a few atoms, and every step scatters light.',
     alt: 'Silicon atoms in a regular lattice on the left, disordered glass on the right, a rough boundary between them',
   },
   kit: {
-    pass: 'Back out. The view gets a hundred million times wider.',
+    pass: 'Now back out. The view gets a hundred million times wider.',
     title: 'Put one on your bench.',
     lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days.',
     turn: 'Turn the kit',

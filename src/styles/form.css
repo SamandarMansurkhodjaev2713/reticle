@@ -11,6 +11,30 @@
   width: min(100%, 620px);
   pointer-events: auto;
 }
+/*
+ * On a wide screen the form does not ride in. It stands in its final place from the start, heading and
+ * all, unseen, while the camera comes round to the fibres for 60% of a screen. Then it is exposed there.
+ */
+.live .last {
+  margin-top: -60svh;
+  /* with the footer it makes one screen, so the last stop of the page shows the whole form */
+  min-height: calc(160svh - 110px);
+  scroll-margin-top: -60svh;
+}
+.live .last::before {
+  content: '';
+  display: block;
+  height: 60svh;
+}
+.live .last .request {
+  position: sticky;
+  bottom: var(--low, 0);
+  opacity: calc(var(--show, 0) * 50);
+  clip-path: inset(-12px calc((1 - var(--show, 0)) * 100% - 12px * var(--show, 0)) -12px -12px);
+}
+.live .last .request:not(.on) {
+  pointer-events: none;
+}
 .request h1 {
   font-size: clamp(46px, 6vw, 104px);
 }
@@ -33,6 +57,7 @@
   line-height: 1.25;
 }
 .field :is(input, textarea) {
+  align-self: stretch;
   width: 100%;
   min-height: 56px;
   padding: 14px 12px;
@@ -91,7 +116,7 @@
 }
 details {
   margin-top: 10px;
-  font-size: 17px;
+  font-size: 18px;
 }
 summary {
   display: inline-flex;
@@ -130,6 +155,21 @@ summary {
   margin-top: 16px;
 }
 @media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
+  .live .last {
+    margin-top: 0;
+    min-height: 100svh;
+    scroll-margin-top: calc(var(--bar) * -1 - 20px);
+  }
+  .live .last::before {
+    display: none;
+  }
+  .live .last .request,
+  .live .last .request:not(.on) {
+    position: static;
+    opacity: 1;
+    clip-path: none;
+    pointer-events: auto;
+  }
   .last {
     padding-inline: 18px;
     background: var(--yellow);

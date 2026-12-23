@@ -111,8 +111,11 @@ export function menu(hooks: MenuHooks): void {
     opener.setAttribute('aria-expanded', String(opening));
     const end = (): void => {
       draw();
-      if (!opening) dialog.close();
-      else views.forEach((_, i) => void fetchView(i).catch(() => undefined));
+      if (!opening) {
+        dialog.close();
+        // Safari does not focus a button it clicks, so it has nothing to give the focus back to
+        opener.focus({ preventScroll: true });
+      } else views.forEach((_, i) => void fetchView(i).catch(() => undefined));
       then?.();
     };
     if (calm.matches) {
