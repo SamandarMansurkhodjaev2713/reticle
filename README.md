@@ -61,5 +61,9 @@ More: [direction](docs/DIRECTION.md), [motion and video memory](docs/MOTION.md),
 
 The slow frame on the computer appeared in one of the runs with the measuring script; its cause was not found. Largest paint on the computer was taken before scrolling, because scripted scrolling makes the browser count later headings too.
 
+## Checked
+
+58 tests pass in Chromium, WebKit and an emulated iPhone 13; the keyboard test is skipped on the phone, and the size sweep runs on the computer only. Pinch, one-finger scroll and turning the kit were tried with simulated touches. Not checked: real phones, tilt control, screen readers by ear, Firefox.
+
 ![Eight computer screens](docs/media/desktop.jpg)
 ![Eight phone screens](docs/media/phone.jpg)
