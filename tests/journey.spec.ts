@@ -22,6 +22,17 @@ const fill = async (page: Page): Promise<void> => {
   await page.getByLabel('What would you run on it first?').fill('A small transformer block');
 };
 
+/** The answer has to be seen, not only exist: below the header and with nothing painted over it. */
+const answered = async (page: Page): Promise<void> => {
+  const heading = page.getByRole('heading', { name: 'Request logged.' });
+  await expect(heading).toBeInViewport({ ratio: 1 });
+  const clear = await heading.evaluate((h) => {
+    const box = h.getBoundingClientRect();
+    return h.contains(document.elementFromPoint(box.left + 8, box.top + 8));
+  });
+  expect(clear).toBe(true);
+};
+
 test('from the first screen to a request, by pointer', async ({ page }) => {
   await page.goto(HOME);
   await ready(page);
@@ -31,7 +42,7 @@ test('from the first screen to a request, by pointer', async ({ page }) => {
   await expect(page.getByLabel('Name')).toBeInViewport();
   await fill(page);
   await page.getByRole('button', { name: 'Send the request' }).click();
-  await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+  await answered(page);
   await expect(page.locator('[data-for]')).toContainText('Ada Reed, Optics group');
   await page.getByRole('button', { name: 'Change it' }).click();
   await expect(page.getByLabel('Name')).toHaveValue('Ada Reed');
@@ -50,7 +61,7 @@ test('the form explains an error, survives a failure, keeps the answers', async 
   await expect(page.locator('.failed')).toContainText('Your answers are still here');
   await expect(page.getByLabel('Work email')).toHaveValue('ada@lab.example');
   await page.getByRole('button', { name: 'Send the request' }).click();
-  await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+  await answered(page);
 });
 
 test('light and arithmetic agree, and output 1 can be cancelled', async ({ page }) => {
@@ -75,6 +86,26 @@ test('light and arithmetic agree, and output 1 can be cancelled', async ({ page 
   await a.press('End');
   await expect(page.locator('#mesh [data-value=a]')).toHaveText('1.00');
   await same();
+});
+
+test('the table on the screen gives the numbers beside it', async ({ page }) => {
+  await page.goto(`${HOME}#mesh`);
+  await ready(page);
+  const rows = await page.locator('#mesh .outs li').evaluateAll((all) =>
+    all.map((li) => {
+      const read = (s: string) =>
+        [...li.querySelectorAll(s)].map((e) =>
+          Number((e.textContent ?? '').replace(/[ab+\s]/g, '').replace('−', '-')),
+        );
+      return { terms: read('.eq > span'), sum: read('[data-sum]')[0] ?? NaN };
+    }),
+  );
+  expect(rows).toHaveLength(4);
+  for (const { terms, sum } of rows) {
+    const [a = NaN, b = NaN] = terms;
+    // two digits are shown, so the last one may differ by rounding
+    expect(Math.abs(a * 0.8 + b * 0.35 - sum)).toBeLessThan(0.012);
+  }
 });
 
 test('an input is dragged along its waveguide', async ({ page }) => {
@@ -153,6 +184,6 @@ test.describe('by keyboard', () => {
       await page.keyboard.press(tab);
     }
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+    await answered(page);
   });
 });

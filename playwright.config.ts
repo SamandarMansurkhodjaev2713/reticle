@@ -21,7 +21,8 @@ export default defineConfig({
   webServer: {
     command: `npx vite preview --port ${port} --strictPort --host 127.0.0.1`,
     url: `http://127.0.0.1:${port}/`,
-    reuseExistingServer: false,
+    // Vite allows one preview per project; one left open serves the same fresh build
+    reuseExistingServer: !process.env.CI,
   },
   projects: [
     {

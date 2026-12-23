@@ -7,6 +7,7 @@ const SIZES = [
   [1280, 720],
   [1200, 550],
   [768, 1024],
+  [844, 390],
   [390, 844],
   [360, 740],
   [320, 640],
@@ -33,6 +34,31 @@ test('no sideways scroll at any size, in either language', async ({ page, isMobi
       await page.setViewportSize({ width, height });
       expect(await sideways(page), `${path} ${width}x${height}`).toBeLessThanOrEqual(0);
     }
+  }
+});
+
+test('on the mesh nothing covers anything', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'sizes are set by hand');
+  test.setTimeout(120_000);
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height });
+    // away first: the same address again would not load anything
+    await page.goto('ru/kit.html');
+    await page.goto('ru/#mesh');
+    await expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
+    await page.waitForTimeout(900);
+    const hits = await page.evaluate(() => {
+      const parts = '.top, #mesh .head, #mesh .outs li, #mesh .play';
+      const boxes = [...document.querySelectorAll(parts)].map((e) => e.getBoundingClientRect());
+      const over = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+      return boxes.flatMap((a, i) =>
+        boxes.slice(i + 1).flatMap((b, j) => (over(a, b) ? [`${i} and ${i + 1 + j}`] : [])),
+      );
+    });
+    // the head tucks one pixel under the header, so no seam shows between them
+    expect(hits, `${width}x${height}`).toEqual([]);
   }
 });
 
