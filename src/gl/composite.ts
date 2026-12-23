@@ -76,8 +76,8 @@ vec3 picture(vec2 at){
   float r=clamp(c.a*uBlur*0.30,0.0,3.2);
   if(r<0.35) return c.rgb;
   vec3 sum=c.rgb*2.0; float total=2.0;
-  for(int i=0;i<12;i++){
-    float a=float(i)*2.39996323, k=r*sqrt((float(i)+0.5)/12.0)*1.35;
+  for(int i=0;i<8;i++){
+    float a=float(i)*2.39996323, k=r*sqrt((float(i)+0.5)/8.0)*1.35;
     vec4 s=soft(at+vec2(cos(a),sin(a))*k);
     float w=smoothstep(0.0,0.5,s.a/max(c.a,1e-3)); sum+=s.rgb*w; total+=w;
   }

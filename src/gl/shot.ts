@@ -157,9 +157,10 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
       };
     }
   } else {
-    const t = smooth(0.12, 0.88, f);
+    // leaving the mesh the barrel reaches its side early and makes room for the line said on the way
+    const t = smooth(0.12, i === 2 ? 0.72 : 0.88, f);
     const k = (a: keyof Layout): number => mix(from[a], to[a], t);
-    const open = i === 1 ? smooth(0.55, 0.98, f) : i === 2 ? 1 - smooth(0.04, 0.5, f) : 0;
+    const open = i === 1 ? smooth(0.55, 0.98, f) : i === 2 ? 1 - smooth(0.04, 0.42, f) : 0;
     eye = {
       x: k('x'),
       y: k('y'),

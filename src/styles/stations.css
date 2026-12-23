@@ -142,6 +142,7 @@
 .outs small {
   font-size: 15px;
 }
+.pass,
 .heads,
 .note .brief,
 .leads,
@@ -216,6 +217,23 @@
 .live .words:not(.on) {
   pointer-events: none;
   filter: none;
+}
+
+/* Said once on the way down, while the barrel crosses the page. */
+.live .pass {
+  display: block;
+  position: fixed;
+  z-index: 5;
+  left: var(--side);
+  top: 50%;
+  max-width: 7em;
+  font-size: min(3.2vw, 6.4svh);
+  font-weight: 850;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  translate: 0 -50%;
+  opacity: var(--show, 0);
 }
 
 .live #wafer .words {
@@ -321,7 +339,7 @@
   /* half a plate is 18 px */
   translate: 0 calc(var(--oy) - 100% - 17px);
   padding-block: 5px 0;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.2;
 }
 .live #mesh .heads span:nth-of-type(1) {
@@ -456,6 +474,13 @@
   }
   .live .words {
     padding: 0 18px;
+  }
+  .live .pass {
+    left: 18px;
+    top: calc(var(--bar) + 16px);
+    max-width: 10em;
+    font-size: min(8.4vw, 5.4svh);
+    translate: none;
   }
   .live .words > * + * {
     margin-top: 12px;
@@ -617,7 +642,7 @@
     bottom: calc(226px + env(safe-area-inset-bottom));
     max-width: none;
     padding: 8px 18px 2px;
-    font-size: 14px;
+    font-size: 15px;
   }
   .live #mesh .note .brief {
     display: inline;
@@ -650,7 +675,7 @@
     order: 4;
     max-width: none;
     margin-top: 8px;
-    font-size: 14px;
+    font-size: 16px;
   }
   .live #waveguide .huge a {
     font-size: 20px;
@@ -745,9 +770,6 @@
     gap: 24px;
     padding-block: 0 6px;
   }
-  .live #mesh .lead {
-    font-size: 16px;
-  }
   .live #mesh h2 {
     white-space: nowrap;
   }
@@ -760,14 +782,14 @@
     padding: 0 8px;
   }
   .live #mesh .outs .eq {
-    font-size: 15px;
+    font-size: 16px;
   }
   .live #mesh .outs output {
     font-size: 17px;
   }
   .live #mesh .in .name {
     padding-block: 0;
-    font-size: 15px;
+    font-size: 16px;
     margin-bottom: -12px;
   }
   /* the strips run too close for two labels between them, so the lower one hangs below its own */
@@ -792,8 +814,8 @@
     margin-top: 22px;
   }
   .live #waveguide .note {
-    max-width: 25em;
-    font-size: 14px;
+    max-width: 27em;
+    font-size: 15px;
   }
   .live #crystal .words {
     display: block;
@@ -850,11 +872,8 @@
     font-size: 14.5svh;
   }
   .live #waveguide .lead {
-    font-size: 16px;
-    line-height: 1.3;
-  }
-  .live #mesh .lead {
-    font-size: 16px;
+    font-size: 17px;
+    line-height: 1.25;
   }
   .live #mesh .outs :is(li, .heads) {
     grid-template-rows: repeat(5, 20px);

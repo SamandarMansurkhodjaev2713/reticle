@@ -8,7 +8,6 @@ import {
   PlaneGeometry,
   Scene,
   SphereGeometry,
-  type Texture,
   Vector3,
 } from 'three';
 import { DIE, RAIL } from '../glsl';
@@ -106,10 +105,9 @@ function rows(
 }
 
 /** 10^-2 m. One die, 26 x 20 mm. One unit is 10 mm. */
-export function chip(light: LightField, room: Texture): Level {
+export function chip(light: LightField): Level {
   const scene = new Scene();
   const shared = makeShared();
-  scene.environment = room;
 
   const top = new Mesh(new PlaneGeometry(2.6, 2), face(shared, light));
   scene.add(top);

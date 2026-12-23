@@ -27,8 +27,8 @@ export class Scene {
     this.stage = new Stage(
       context,
       this.small
-        ? { pixelRatio: 2.5, page: 2e6, pixels: 1.01e6, samples: 2, taps: 24 }
-        : { pixelRatio: 2, page: 4.2e6, pixels: 2.1e6, samples: 2, taps: 44 },
+        ? { pixelRatio: 2.5, page: 2e6, pixels: 1.01e6, samples: 2, taps: 18 }
+        : { pixelRatio: 2, page: 4.2e6, pixels: 2.1e6, samples: 2, taps: 32 },
       inputs,
       !this.small,
     );
@@ -51,8 +51,7 @@ export class Scene {
 
   /** Get scale `i` ready to appear. Resolves once a first draw of it can no longer drop a frame. */
   prepare(i: number): Promise<void> {
-    const level = this.stage.engine.levels[i];
-    return level ? this.stage.engine.prepare(level) : Promise.resolve();
+    return this.stage.prepare(i);
   }
 
   /** Share of the full resolution a moving frame may use, 0.6 to 1. */

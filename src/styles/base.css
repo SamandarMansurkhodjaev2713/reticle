@@ -99,7 +99,7 @@ a {
 sup,
 sub {
   line-height: 0;
-  font-size: max(0.68em, 12px);
+  font-size: max(0.68em, 14px);
 }
 ::selection {
   background: var(--black);
@@ -125,7 +125,7 @@ sub {
   max-width: 23em;
 }
 .small {
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.4;
   max-width: 34em;
 }
@@ -401,8 +401,17 @@ html:not([data-page='home']) .top {
   .pages {
     display: none;
   }
-  /* on a wider phone there is room for the language, not for the document */
-  @media (min-width: 420px) {
+  /* there is room for the language, not for the document */
+  @media (min-width: 380px) {
+    .top {
+      gap: 11px;
+    }
+    .dial {
+      gap: 6px;
+    }
+    .dial svg {
+      width: 26px;
+    }
     .pages {
       display: flex;
       margin: 0;

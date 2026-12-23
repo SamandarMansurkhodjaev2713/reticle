@@ -62,6 +62,7 @@ export class Home {
   private readonly barLine = $('.bar i');
   private readonly hand = $('.hand');
   private readonly words = $$('.words');
+  private readonly pass = $('.pass');
   private readonly tags = $$('.tags span');
   private readonly sections = $$('.station');
   private readonly last = $('.last');
@@ -163,6 +164,8 @@ export class Home {
       lost = true;
       this.plain();
     });
+    // building the renderer and the first scale are two pieces of work, with a frame between them
+    await new Promise(requestAnimationFrame);
     // nothing is drawn until the first scale is ready, so the page itself never waits for a shader
     await scene.prepare(Math.min(4, Math.round(this.u)));
     if (this.first()) await scene.prepare(1);
@@ -177,7 +180,7 @@ export class Home {
     const idle = (): Promise<void> =>
       new Promise((resolve) => {
         const next = (): void => void (this.opening ? window.setTimeout(next, 200) : resolve());
-        if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 1500 });
+        if (window.requestIdleCallback) window.requestIdleCallback(next, { timeout: 400 });
         else window.setTimeout(next, 120);
       });
     for (const i of [1, 2, 3, 4]) {
@@ -540,19 +543,27 @@ export class Home {
     this.put(this.hand, 'transform', `${spot} scale(${reach.toFixed(3)})`);
   }
 
+  /** The same lens focuses the words: they blur out as they fade. */
+  private focus(w: HTMLElement, show: number, hunting = 0): void {
+    const between = show > 0.02 && show < 0.99;
+    const soft = between ? (1 - show) * (this.view.phone ? 9 : 16) : hunting;
+    this.put(w, '--show', show.toFixed(3));
+    this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
+    this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
+  }
+
   private focusWords(past: number): void {
+    const { u } = this;
+    // said between the mesh and the waveguide, where the frame is about 40 µm wide
+    if (this.pass) this.focus(this.pass, smooth(2.38, 2.46, u) * (1 - smooth(2.66, 2.73, u)));
     this.words.forEach((w, i) => {
       const away = Math.abs(this.u - i);
       // words leave before the barrel starts to move; the mesh fills the window, so it clears first
       const show = i === 2 ? 1 - smooth(0.08, 0.17, away) : 1 - smooth(0.16, 0.28, away);
-      const between = show > 0.02 && show < 0.99;
       // in the intro the heading goes through the same lens as the wafer
       const hunting = i === 0 ? Math.abs(this.intro.defocus) * (this.view.phone ? 5 : 8) : 0;
-      const soft = between ? (1 - show) * (this.view.phone ? 9 : 16) : hunting;
       w.classList.toggle('on', show > 0.5 && !(i === LAST && past > 0.4));
-      this.put(w, '--show', show.toFixed(3));
-      this.put(w, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
-      this.put(w, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
+      this.focus(w, show, hunting);
       if (i === LAST) this.put(w, '--past', past.toFixed(3));
     });
   }

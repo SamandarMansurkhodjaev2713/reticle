@@ -1,11 +1,11 @@
-import type { Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { Inputs, Trace } from '../state/optics';
 import { Engine, type Quality } from './engine';
 import { chip } from './levels/chip';
-import { crystal } from './levels/crystal';
+import { atoms, crystal } from './levels/crystal';
 import { guide } from './levels/guide';
 import { kit, type KitLevel } from './levels/kit';
-import { mesh, type MeshLevel } from './levels/mesh';
+import { cutOn, mesh } from './levels/mesh';
 import { wafer } from './levels/wafer';
 import { LightField } from './light';
 import type { Shot } from './types';
@@ -14,37 +14,53 @@ import type { Shot } from './types';
 export class Stage {
   readonly engine: Engine;
   readonly light: LightField;
-  private readonly mesh: MeshLevel;
+  /** Where the die is sawn: on the rail that carries the most light. */
+  readonly cut = new Vector3();
+  private readonly ready = new Set<number>();
   private bench: KitLevel | null = null;
 
-  constructor(context: WebGL2RenderingContext, quality: Quality, inputs: Inputs, rich: boolean) {
+  constructor(
+    context: WebGL2RenderingContext,
+    quality: Quality,
+    inputs: Inputs,
+    private readonly rich: boolean,
+  ) {
     this.engine = new Engine(context, quality);
     this.light = new LightField(inputs);
-    this.mesh = mesh(this.light, this.engine.room, rich);
-    this.engine.levels.push(
-      wafer(),
-      chip(this.light, this.engine.room),
-      this.mesh,
-      guide(this.light, this.mesh.cut),
-      crystal(this.mesh.cut, rich),
-    );
-    this.mesh.follow(this.light.brightest());
+    cutOn(this.light.brightest(), this.cut);
   }
 
-  get cut(): Vector3 {
-    return this.mesh.cut;
+  /**
+   * Builds scale `i` and puts it on the card. A scale is drawn only once this is done, so arriving
+   * there costs no frame. Coarse scales stay before fine ones, whatever order they were asked for.
+   */
+  async prepare(i: number): Promise<void> {
+    if (this.ready.has(i)) return;
+    this.ready.add(i);
+    const { engine, light, cut, rich } = this;
+    const level = await [
+      () => wafer(),
+      () => chip(light),
+      () => mesh(light, cut, rich),
+      () => guide(light, cut),
+      async () => crystal(cut, await atoms(rich)),
+    ][i]?.();
+    if (!level) return;
+    await engine.prepare(level);
+    engine.levels.push(level);
+    engine.levels.sort((a, b) => b.unit - a.unit);
   }
 
   /** `free` is false while the camera is already diving along a rail: the target must not jump. */
   setInputs(inputs: Inputs, free: boolean): Trace {
     const trace = this.light.set(inputs);
-    if (free) this.mesh.follow(this.light.brightest());
+    if (free) cutOn(this.light.brightest(), this.cut);
     return trace;
   }
 
   async loadBench(base: string, detail: number): Promise<void> {
     if (this.bench) return;
-    const bench = await kit(this.engine.room, base, detail);
+    const bench = await kit(base, detail);
     this.bench = bench;
     await this.engine.prepare(bench);
     this.engine.levels.unshift(bench);

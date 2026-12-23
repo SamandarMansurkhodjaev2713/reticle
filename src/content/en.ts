@@ -55,6 +55,7 @@ export const en = {
     alt: 'Four waveguides crossing in six interferometers, two of them carrying light',
   },
   waveguide: {
+    pass: 'A human hair wouldn’t fit in here any more.',
     title: 'Why is it efficient?',
     lead: 'A strip of silicon 450 nm wide guides the light. It multiplies on the way, and nothing has to switch.',
     number: '0.3',

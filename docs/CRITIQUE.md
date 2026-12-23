@@ -47,6 +47,40 @@ A second pair of eyes went through the built site without knowing how it was mad
 Not changed:
 
 - Lower half of the waveguide view stays quiet. It is glass and the silicon under it, and the strip needs something dark to shine against.
-- Suspected jagged edges on the fibres of the kit. The memory budget allows two samples per pixel there. The review marked it as unverified.
+- Jagged edges on the fibres of the kit were real. See the next section.
 
 Still weak: the die on the kit looks brown from some lamp angles; between 10⁻⁷ and 10⁻⁸ the picture is quieter than its neighbours; on phones the mesh shows fewer interferometers than on a computer.
+
+## Against the real thing
+
+Close frames at twice the density of the screen, compared with photographs of real parts by eye.
+
+| Object    | What gave it away                                                         | Change                                                                                                                     |
+| --------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| All edges | Staircases on fibres, strips and dies                                     | Samples are averaged in compressed light, a resting frame adds four shifted pictures, the kit is drawn at screen density   |
+| Wafer     | The rim was cut in the shader, square and rough                           | The outline is geometry with a notch, the last 1.5 mm rolls over, the last 2.4 mm carries no print                         |
+| Grips     | Plain pegs                                                                | Turned heads with a waist and a chamfer                                                                                    |
+| Barrel    | Flat black ring with a dashed edge                                        | Polished chamfer, turned face with two opposed highlights, a greased groove, 168 knurled teeth lit one by one              |
+| Die       | Driver dies were brown boxes                                              | Ground silicon with arcs from the wheel and a laser mark; etched metal has leaning walls                                   |
+| Mesh      | Bends were short and looked like corners                                  | Bends take 43% more of each cell                                                                                           |
+| Waveguide | A glowing plank in a void, with wood grain on its end                     | It stands on the lower glass, lights it and shades it; the end is a clean cut, the grain is upright and only on the walls  |
+| Crystal   | Hard dark holes behind the atoms                                          | The layer behind goes out of focus before the atoms arrive                                                                 |
+| Kit       | Bright bare traces, black dots for screw sockets, nothing held parts down | Traces lie under the mask with gold only at the vias, sockets are holes, solder climbs every lead, chips carry laser marks |
+
+Small things to find: an ink dot on one failed die, a line of text in a spare corner of the mesh, one foreign atom, a warning on the board of the kit.
+
+## One line from every chair
+
+| Chair                   | Verdict                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Creative and art        | Sent back: coated-lens reflections looked like decoration. They are gone. Accepted: one eyepiece, one yellow room                |
+| Motion                  | Accepted: intro, menu and language each belong to the instrument, a focus knob, a scale ring and a photomask                     |
+| WebGL and shaders       | Sent back: staircases on bright metal. Accepted after resolving in compressed light                                              |
+| Models and photography  | Sent back: the strip looked like wood. Accepted with a floor under it                                                            |
+| Interface and type      | Accepted: numbers on the barrel are redrawn at their true size whenever it stops                                                 |
+| Product                 | Accepted: what it is in the heading, what to do in the corner of every screen                                                    |
+| Perception              | Accepted: one thought a screen; the intro ends at the first touch                                                                |
+| Words                   | Sent back: "an engineer, not a sales team" is a stock line. The engineer who builds the boards writes back                       |
+| Sound                   | Accepted: off until asked for, one click when focus locks and one for every field of the mask                                    |
+| Front end and speed     | Sent back: the crystal was worked out on the main thread in 153 ms. It is computed in a worker now                               |
+| Accessibility and tests | Accepted: the language switch keeps focus and says so aloud, the menu holds focus and gives it back. Real screen readers not run |

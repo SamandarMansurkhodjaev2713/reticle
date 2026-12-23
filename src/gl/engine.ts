@@ -8,21 +8,15 @@ import {
   OrthographicCamera,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   RawShaderMaterial,
   GLSL3,
-  BackSide,
   Scene,
-  ShaderMaterial,
-  SphereGeometry,
-  type Texture,
   Vector2,
   Vector3,
   Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { ROOM } from './glsl';
 import { BENCH_FRAGMENT, COMPOSITE_FRAGMENT, COMPOSITE_VERTEX, FOCUS_FRAGMENT } from './composite';
 import type { KitLevel } from './levels/kit';
 import type { EyeLayout, Lens, Level, Pose, Shot } from './types';
@@ -53,7 +47,6 @@ const JITTER = [
 
 export class Engine {
   readonly renderer: WebGLRenderer;
-  readonly room: Texture;
   readonly levels: Level[] = [];
   bench: KitLevel | null = null;
   private readonly eyeTarget: WebGLRenderTarget;
@@ -153,7 +146,6 @@ export class Engine {
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.composite);
     this.quad.frustumCulled = false;
     this.screen.add(this.quad);
-    this.room = this.bakeRoom();
   }
 
   /**
@@ -172,27 +164,6 @@ export class Engine {
     renderer.setRenderTarget(eyeTarget);
     renderer.render(level.scene, this.camera);
     renderer.setRenderTarget(null);
-  }
-
-  private bakeRoom(): Texture {
-    const scene = new Scene();
-    const walls = new Mesh(
-      new SphereGeometry(5, 48, 24),
-      new ShaderMaterial({
-        side: BackSide,
-        uniforms: { uLamp: { value: new Vector3(-0.55, 0.55, 0.62).normalize() } },
-        vertexShader:
-          'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-        fragmentShader: `${ROOM} varying vec3 d; void main(){ gl_FragColor=vec4(room(normalize(d),0.08),1.0); }`,
-      }),
-    );
-    scene.add(walls);
-    const generator = new PMREMGenerator(this.renderer);
-    const target = generator.fromScene(scene, 0, 0.1, 20);
-    generator.dispose();
-    walls.geometry.dispose();
-    walls.material.dispose();
-    return target.texture;
   }
 
   resize(width: number, height: number): void {
@@ -430,7 +401,6 @@ export class Engine {
     this.composite.dispose();
     this.onPage.dispose();
     this.quad.geometry.dispose();
-    this.room.dispose();
     this.renderer.dispose();
   }
 }

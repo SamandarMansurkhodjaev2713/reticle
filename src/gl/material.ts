@@ -81,7 +81,11 @@ void main(){
   vec4 v=viewMatrix*p; vDepth=-v.z; gl_Position=projectionMatrix*v;
 }`;
 
-/** Three's own physical material, taught to write focus into alpha. */
+/**
+ * Three's own physical material, taught two things. It writes focus into alpha. And it sees the same
+ * room as the hand-written surfaces, as a formula: no reflection map to bake before the first frame,
+ * and the visitor's lamp moves across gold as it does across silicon.
+ */
 export function physical(
   shared: Shared,
   parameters: MeshStandardMaterialParameters,
@@ -89,19 +93,24 @@ export function physical(
   const material = dissolve(new MeshStandardMaterial(parameters), shared);
   material.onBeforeCompile = (shader) => {
     shader.uniforms['uLens'] = shared.uLens;
+    shader.uniforms['uLamp'] = shared.uLamp;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LENS}`)
+      .replace('#include <common>', `#include <common>\n${LENS}${ROOM}`)
       .replace(
         '#include <dithering_fragment>',
         '#include <dithering_fragment>\ngl_FragColor = vec4(press(gl_FragColor.rgb), coc(vViewPosition.z));',
       )
-      // With a baked light map the room's diffuse light is already in the bake.
       .replace(
         '#include <lights_fragment_maps>',
-        parameters.lightMap
-          ? `irradiance += texture2D(lightMap, vLightMapUv).rgb * lightMapIntensity;
-radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);`
-          : '#include <lights_fragment_maps>',
+        /* glsl */ `
+vec3 seen=normalize(mix(reflect(-geometryViewDir,geometryNormal),geometryNormal,pow2(material.roughness)));
+radiance+=room(inverseTransformDirection(seen,viewMatrix),material.roughness);
+${
+  // with baked light the room's diffuse part is already in the bake
+  parameters.lightMap
+    ? 'irradiance+=texture2D(lightMap,vLightMapUv).rgb*lightMapIntensity;'
+    : 'iblIrradiance+=PI*0.8*room(inverseTransformDirection(geometryNormal,viewMatrix),1.0);'
+}`,
       );
   };
   return material;

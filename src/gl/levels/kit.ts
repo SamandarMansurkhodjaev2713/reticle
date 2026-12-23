@@ -33,7 +33,9 @@ export interface KitLevel extends Level {
 }
 
 /** 10^0 m. The dev kit on a bench. One unit is 100 mm, zero is the face of the die. */
-export async function kit(room: Texture, base: string, detail: number): Promise<KitLevel> {
+export async function kit(base: string, detail: number): Promise<KitLevel> {
+  // geometry is unpacked in a worker
+  MeshoptDecoder.useWorkers(1);
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   // the bake is stored at 2048; a phone shows the kit small enough for a quarter of that
   const image = async (name: string, size: number, flip: boolean): Promise<Texture> => {
@@ -62,7 +64,6 @@ export async function kit(room: Texture, base: string, detail: number): Promise<
 
   const scene = new Scene();
   const shared = makeShared();
-  scene.environment = room;
   const body = new Scene();
   body.position.z = -DIE_TOP;
   scene.add(body);

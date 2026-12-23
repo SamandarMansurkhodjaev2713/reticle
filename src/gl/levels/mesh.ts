@@ -8,7 +8,6 @@ import {
   Mesh,
   PlaneGeometry,
   Scene,
-  type Texture,
   Vector3,
 } from 'three';
 import { CELL } from '../../state/optics';
@@ -103,19 +102,14 @@ void main(){
   vec4 v=viewMatrix*vec4(p,1.0); vDepth=-v.z; gl_Position=projectionMatrix*v;
 }`;
 
-export interface MeshLevel extends Level {
-  /** The rail the camera will dive into. */
-  follow(rail: number): void;
-  /** Where that dive starts, in metres. */
-  readonly cut: Vector3;
-}
+/** Where the dive into rail `rail` starts, metres from the die centre. */
+export const cutOn = (rail: number, target: Vector3): Vector3 =>
+  target.set(2 * CX * 1e-4 + 30e-6, (1.5 - rail) * GY * 1e-4, 0);
 
 /** 10^-4 m. Six interferometers on four rails, with their idle neighbours around. One unit is 100 um. */
-export function mesh(light: LightField, room: Texture, rich: boolean): MeshLevel {
+export function mesh(light: LightField, cut: Vector3, rich: boolean): Level {
   const scene = new Scene();
   const shared = makeShared();
-  scene.environment = room;
-  const cut = new Vector3(2 * CX * 1e-4 + 30e-6, 1.5 * GY * 1e-4, 0);
   const uniforms = {
     ...light.uniforms,
     uWidth: { value: 0.045 },
@@ -262,10 +256,6 @@ void main(){
     shared,
     unit: 1e-4,
     origin: new Vector3(),
-    cut,
-    follow: (rail) => {
-      cut.y = (1.5 - rail) * GY * 1e-4;
-    },
     fade: ({ z }) => smooth(-2.85, -3.25, z) * smooth(-5.75, -5.35, z),
     update: ({ z }) => {
       // The strip is 450 nm wide. Far out that is under a pixel, so it is drawn wider until the zoom catches up.

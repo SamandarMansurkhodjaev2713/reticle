@@ -107,7 +107,7 @@
   opacity: 0;
   color: #fff;
   font-weight: 800;
-  font-size: 17px;
+  font-size: 18px;
   text-align: center;
   white-space: nowrap;
   text-shadow: 0 0 6px #000a;
@@ -186,7 +186,7 @@
     font-size: 16px;
   }
   .tags span {
-    font-size: 15px;
+    font-size: 17px;
   }
 }
 /* The exposure at the end of the intro lights the whole page for a moment. */
