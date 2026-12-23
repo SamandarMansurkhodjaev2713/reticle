@@ -1,0 +1,199 @@
+/* The eyepiece: a canvas over the page, and engraved numbers that turn with the zoom. */
+.eye,
+.hand,
+.tags,
+.turntable {
+  display: none;
+}
+.live .eye {
+  display: block;
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  contain: strict;
+}
+.eye canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+.ready .eye canvas {
+  opacity: 1;
+}
+.swap .eye canvas {
+  opacity: 0;
+  transition-duration: 0.14s;
+}
+/* Before the scene is ready the barrel is already in place, dark glass and all. */
+.poster {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  margin: -100px;
+  border-radius: 50%;
+  background: #130b03;
+  box-shadow: 0 0 0 13.5px var(--black);
+  transform: translate(var(--ex), var(--ey)) scale(var(--er));
+  transition: opacity 0.35s;
+}
+.ready .poster {
+  opacity: 0;
+}
+.ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 454px;
+  height: 454px;
+  margin: -227px;
+  overflow: visible;
+}
+.eye .ring {
+  transform: translate(var(--ex), var(--ey)) scale(calc(var(--er) / 2));
+  opacity: var(--ring, 1);
+}
+.ring .grab {
+  fill: none;
+  stroke: transparent;
+}
+.ring .turn {
+  rotate: var(--turn, 0deg);
+}
+.ring .index {
+  rotate: var(--index, 0deg);
+}
+.ring path {
+  stroke: #a9a49a;
+  stroke-width: 0.8;
+}
+.ring .index path {
+  fill: var(--yellow);
+  stroke: none;
+}
+.ring text {
+  fill: #c9c4b8;
+  font:
+    800 12px Mona,
+    Commissioner,
+    Arial,
+    sans-serif;
+  font-stretch: var(--wide);
+  text-anchor: middle;
+}
+.ring .stop {
+  fill: var(--yellow);
+}
+.cross {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  margin: -100px;
+  transform: translate(calc(var(--ex) + var(--cx, 0px)), calc(var(--ey) + var(--cy, 0px)))
+    scale(var(--er));
+  opacity: var(--cross, 0);
+  background:
+    linear-gradient(var(--yellow), var(--yellow)) 50% 0 / 0.5px 44px no-repeat,
+    linear-gradient(var(--yellow), var(--yellow)) 50% 100% / 0.5px 44px no-repeat,
+    linear-gradient(var(--yellow), var(--yellow)) 0 50% / 44px 0.5px no-repeat,
+    linear-gradient(var(--yellow), var(--yellow)) 100% 50% / 44px 0.5px no-repeat;
+}
+/* Scale bar: its length is real at the centre of the frame. */
+.bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate(var(--bx), var(--by)) translateX(-50%);
+  opacity: var(--bar-on, 0);
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  text-align: center;
+  white-space: nowrap;
+  text-shadow: 0 0 6px #000a;
+}
+.bar i {
+  display: block;
+  width: var(--bw, 80px);
+  height: 12px;
+  margin: 0 auto 4px;
+  border: solid #fff;
+  border-width: 0 3px 3px;
+}
+.live .hand {
+  display: block;
+  position: fixed;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  margin: -100px;
+  border-radius: 50%;
+  transform: translate(var(--ex), var(--ey)) scale(var(--er));
+  touch-action: pan-y;
+}
+.live .turntable {
+  display: block;
+  position: fixed;
+  z-index: 3;
+  right: 0;
+  top: calc(var(--bar) + 10px);
+  width: 56vw;
+  bottom: 6vh;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.turntable:active {
+  cursor: grabbing;
+}
+.turntable:focus-visible {
+  outline-offset: -8px;
+}
+.live .tags {
+  display: block;
+}
+.tags span {
+  position: fixed;
+  z-index: 4;
+  left: 0;
+  top: 0;
+  padding: 4px 9px 5px;
+  background: var(--yellow);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.2;
+  opacity: 0;
+  white-space: nowrap;
+}
+.tags span::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 3px;
+  height: var(--stem, 40px);
+  margin-left: -1.5px;
+  background: var(--yellow);
+}
+@media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
+  .live .turntable {
+    left: 0;
+    width: auto;
+    top: 66px;
+    bottom: 46svh;
+  }
+  .eye .ring text {
+    font-size: 16px;
+  }
+  .tags span {
+    font-size: 15px;
+  }
+}

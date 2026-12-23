@@ -1,0 +1,682 @@
+/* Without the live scene every scale is a plain section: a round photograph and its words. */
+.station {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 40px 6vw;
+  min-height: 100svh;
+  padding: calc(var(--bar) + 24px) var(--side) 48px;
+}
+.station:nth-of-type(even) .still {
+  order: 2;
+}
+.words > * + * {
+  margin-top: 20px;
+}
+.head > * + * {
+  margin-top: 14px;
+}
+.words h1 {
+  font-size: clamp(46px, 7.2vw, 132px);
+}
+.words h2 {
+  font-size: clamp(38px, 5vw, 88px);
+}
+.still {
+  justify-self: center;
+  width: min(100%, 74svh);
+  aspect-ratio: 1;
+  padding: 5.4%;
+  border-radius: 50%;
+  background: var(--black);
+}
+.still img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.touch,
+.tilt {
+  display: none;
+}
+.huge {
+  font-weight: 900;
+  font-stretch: 125%;
+  font-size: clamp(110px, 21vw, 400px);
+  line-height: 0.74;
+  letter-spacing: -0.07em;
+}
+.huge span {
+  position: relative;
+  margin-left: 0.12em;
+  font-size: 0.42em;
+  letter-spacing: -0.05em;
+}
+.huge :is(a, b) {
+  position: absolute;
+  font-weight: 800;
+  left: calc(100% + 4px);
+  bottom: 0.62em;
+  min-width: 44px;
+  min-height: 44px;
+  padding-left: 4px;
+  font-size: 26px;
+  line-height: 44px;
+  letter-spacing: 0;
+}
+.per {
+  font-size: clamp(20px, 2vw, 32px);
+  font-weight: 800;
+  line-height: 1.2;
+}
+.in {
+  display: grid;
+  max-width: 420px;
+  font-weight: 750;
+}
+.in b {
+  margin-left: 0.5em;
+  font-weight: 900;
+}
+.in input {
+  color: inherit;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 48px;
+  margin: 0;
+  background:
+    linear-gradient(currentColor, currentColor) 50% / 100% 3px no-repeat,
+    linear-gradient(currentColor, currentColor) 50% / 3px 17px no-repeat;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+/* The handle is a modulator collar: a square frame the light passes through. */
+.in input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 34px;
+  height: 34px;
+  border: 5px solid currentColor;
+  background: linear-gradient(var(--infrared), var(--infrared)) 50% / 12px 12px no-repeat
+    var(--thumb, var(--yellow));
+}
+.in input::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 5px solid currentColor;
+  border-radius: 0;
+  background: linear-gradient(var(--infrared), var(--infrared)) 50% / 12px 12px no-repeat
+    var(--thumb, var(--yellow));
+}
+.in input:active::-webkit-slider-thumb {
+  background-color: #fff;
+}
+.outs {
+  max-width: 460px;
+}
+.outs li {
+  display: grid;
+  grid-template-columns: 2.2em 1fr 1fr;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 2px solid #0b0b0c55;
+}
+.outs b {
+  font-weight: 800;
+}
+.outs output {
+  font-size: 23px;
+  font-weight: 850;
+}
+.outs small {
+  font-size: 15px;
+}
+.outs .brief {
+  display: none;
+}
+.play {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 26px;
+}
+
+/* ---- live: words sit still over the scene and only focus changes ---- */
+.live .station {
+  display: block;
+  padding: 0;
+  pointer-events: none;
+}
+.live #wafer {
+  height: 205svh;
+}
+.live #chip {
+  height: 235svh;
+}
+.live #mesh {
+  height: 320svh;
+}
+.live #waveguide {
+  height: 245svh;
+}
+.live #crystal {
+  height: 330svh;
+}
+.live #kit {
+  height: 190svh;
+}
+.live .still {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.live .still img {
+  display: none;
+}
+.live .words {
+  position: fixed;
+  z-index: 5;
+  inset: 0;
+  padding: calc(var(--bar) + 16px) var(--side) 40px;
+  opacity: var(--show, 0);
+  filter: blur(var(--soft, 0px));
+}
+.live .words.on {
+  pointer-events: none;
+}
+.live .words.on > * {
+  pointer-events: auto;
+}
+.live .words:not(.on) {
+  pointer-events: none;
+  filter: none;
+}
+
+.live #wafer .words {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  width: var(--col-1);
+}
+.live #wafer h1 {
+  font-size: min(7vw, 15.5svh);
+}
+[lang='ru'].live #wafer h1 {
+  font-size: min(6.6vw, 15.5svh);
+}
+.live #wafer .lamp {
+  max-width: 23em;
+}
+.live #chip .words {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  left: var(--col-2);
+  padding-left: 0;
+  padding-bottom: 11svh;
+}
+.live #chip h2 {
+  font-size: min(6.4vw, 13svh);
+}
+
+.live #mesh .words {
+  padding: 0;
+}
+.live #mesh .words > *,
+.live #mesh .lead {
+  margin: 0;
+}
+.live #mesh .head {
+  position: absolute;
+  left: 0;
+  top: calc(var(--bar) + env(safe-area-inset-top) - 1px);
+  display: flex;
+  align-items: flex-end;
+  gap: 12px 40px;
+  padding: 8px 30px 22px var(--side);
+  background: var(--yellow);
+}
+.live #mesh h2 {
+  font-size: min(4.6vw, 9.4svh);
+  max-width: 9em;
+}
+.live #mesh .lead {
+  max-width: 13em;
+}
+.live #mesh .in {
+  position: absolute;
+  left: var(--ix);
+  top: var(--iy);
+  width: var(--iw);
+  translate: 0 calc(-100% + 24px);
+  color: #fff;
+  --thumb: #14171c;
+}
+/* The label is a tag of its own, clear of the strip and its light. */
+.live #mesh .in .name {
+  justify-self: start;
+  margin-bottom: -4px;
+  padding: 2px 9px 3px;
+  background: var(--yellow);
+  color: var(--black);
+  font-size: 17px;
+  line-height: 1.3;
+}
+.live #mesh .in-b {
+  top: var(--jy);
+}
+.live #mesh .in input {
+  background:
+    linear-gradient(currentColor, currentColor) 0 50% / 2px 15px no-repeat,
+    linear-gradient(currentColor, currentColor) 50% / 2px 15px no-repeat,
+    linear-gradient(currentColor, currentColor) 100% 50% / 2px 15px no-repeat;
+}
+.live #mesh .outs li {
+  position: absolute;
+  right: var(--side);
+  top: calc(var(--oy) - 6px);
+  display: flex;
+  gap: 16px;
+  padding: 7px 12px 8px;
+  border: 0;
+  background: var(--yellow);
+  color: var(--black);
+  translate: 0 -50%;
+}
+.live #mesh .outs li:nth-child(1) {
+  --oy: var(--o0);
+}
+.live #mesh .outs li:nth-child(2) {
+  --oy: var(--o1);
+}
+.live #mesh .outs li:nth-child(3) {
+  --oy: var(--o2);
+}
+.live #mesh .outs li:nth-child(4) {
+  --oy: var(--o3);
+}
+.live #mesh .outs span {
+  display: flex;
+  flex-direction: column;
+  min-width: 4.6em;
+}
+.live #mesh .outs small {
+  line-height: 1.1;
+}
+.live #mesh .outs output {
+  font-size: 25px;
+  line-height: 1.1;
+}
+.live #mesh .play {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  align-items: center;
+  padding: 16px 30px 18px var(--side);
+  background: var(--yellow);
+}
+.live #mesh .note {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 27em;
+  padding: 14px var(--side) 16px 22px;
+  background: var(--yellow);
+}
+
+.live #waveguide .words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-bottom: 7svh;
+}
+.live #waveguide h2 {
+  font-size: min(4.2vw, 8svh);
+  max-width: 8em;
+}
+.live #waveguide .lead {
+  max-width: 14em;
+}
+.live #waveguide .note {
+  max-width: 19em;
+  margin-top: 14px;
+}
+.live #waveguide .per {
+  margin-top: auto;
+  max-width: 10em;
+}
+/* The number stands across the edge of the glass: black on the page, yellow inside. */
+.live #waveguide .huge {
+  font-size: min(23.5vw, 43svh);
+  margin: 3svh 0 0 -0.05em;
+}
+.live .through {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  align-items: flex-end;
+  padding: inherit;
+  color: var(--yellow);
+  clip-path: circle(var(--wr) at var(--wx) var(--wy));
+  pointer-events: none !important;
+}
+.through {
+  display: none;
+}
+
+.live #crystal .words {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 20em);
+  align-content: start;
+  align-items: start;
+  gap: 14px 40px;
+  padding-top: calc(var(--bar) + 10px);
+}
+.live #crystal .words > * {
+  margin: 0;
+}
+.live #crystal h2 {
+  font-size: min(3.7vw, 7svh);
+  max-width: 7.2em;
+}
+.live #crystal .lead {
+  grid-column: 1;
+  max-width: 13em;
+}
+.live #crystal .note {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding-top: 6px;
+}
+
+.live #kit .words {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: flex-start;
+  width: min(52vw, 900px);
+  padding-bottom: 9svh;
+  opacity: calc(var(--show, 0) * (1 - var(--past, 0) * 2));
+}
+.live #kit h2 {
+  font-size: min(6.2vw, 13svh);
+}
+
+@media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
+  .station {
+    grid-template-columns: 1fr;
+    align-content: center;
+    padding-inline: 16px;
+  }
+  .station:nth-of-type(even) .still {
+    order: 0;
+  }
+  .still {
+    width: min(100%, 48svh);
+  }
+  .mouse {
+    display: none;
+  }
+  .touch {
+    display: inline;
+  }
+  .live .words {
+    padding: 0 18px;
+  }
+  .live .words > * + * {
+    margin-top: 12px;
+  }
+  .live #wafer .words {
+    width: auto;
+    top: var(--under-1);
+    justify-content: flex-start;
+    padding-top: 4px;
+  }
+  .live #wafer h1,
+  [lang='ru'].live #wafer h1 {
+    font-size: min(14.4vw, 9svh);
+  }
+  .live .tilt:not([hidden]) {
+    display: inline-flex;
+    margin-top: 0;
+  }
+  .live #chip .words {
+    left: 0;
+    padding: calc(var(--bar) + 14px) 18px 0;
+    justify-content: flex-start;
+  }
+  .live #chip h2 {
+    font-size: min(15vw, 9.4svh);
+  }
+  .live #mesh .head {
+    right: 0;
+    display: block;
+    padding: 2px 18px 12px;
+  }
+  .live #mesh h2 {
+    font-size: min(7.7vw, 5svh);
+    max-width: none;
+  }
+  .live #mesh .lead {
+    margin-top: 6px;
+    max-width: none;
+    font-size: 17px;
+    line-height: 1.25;
+  }
+  .live #mesh .in,
+  .live #mesh .in-b {
+    left: 18px;
+    right: 18px;
+    top: auto;
+    width: auto;
+    max-width: none;
+    translate: none;
+    bottom: calc(154px + env(safe-area-inset-bottom));
+    z-index: 1;
+    color: var(--black);
+    --thumb: var(--yellow);
+  }
+  .live #mesh .in .name {
+    margin-bottom: -12px;
+    padding: 0;
+    background: none;
+  }
+  .live #mesh .in-b {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  .live #mesh .in input {
+    background:
+      linear-gradient(currentColor, currentColor) 50% / 100% 2px no-repeat,
+      linear-gradient(currentColor, currentColor) 50% / 2px 17px no-repeat;
+  }
+  .live #mesh .outs li {
+    right: auto;
+    left: calc((var(--n) + 0.5) * 25%);
+    top: calc(var(--otop) + 6px);
+    translate: -50% 0;
+    display: block;
+    width: calc(25% - 8px);
+    padding: 6px 4px 7px;
+    text-align: center;
+  }
+  .live #mesh .outs b {
+    display: none;
+  }
+  .live #mesh .outs span {
+    min-width: 0;
+  }
+  .live #mesh .outs small {
+    font-size: 14px;
+  }
+  .live #mesh .outs .long {
+    display: none;
+  }
+  .live #mesh .outs .brief {
+    display: block;
+  }
+  .live #mesh .outs output {
+    font-size: 20px;
+  }
+  .live #mesh .outs li:nth-child(1) {
+    --n: 0;
+  }
+  .live #mesh .outs li:nth-child(2) {
+    --n: 1;
+  }
+  .live #mesh .outs li:nth-child(3) {
+    --n: 2;
+  }
+  .live #mesh .outs li:nth-child(4) {
+    --n: 3;
+  }
+  .live #mesh .play {
+    right: 0;
+    padding: 162px 18px calc(12px + env(safe-area-inset-bottom));
+    justify-content: space-between;
+    flex-wrap: nowrap;
+    gap: 14px;
+  }
+  .live #mesh .play .mark {
+    flex: 1;
+    padding: 4px 8px;
+    font-size: 16px;
+    min-height: 52px;
+  }
+  .live #mesh .play .link,
+  .live #mesh .note {
+    display: none;
+  }
+  .live #waveguide .words {
+    padding: calc(var(--bar) + 10px) 18px calc(18px + env(safe-area-inset-bottom));
+  }
+  .live #waveguide h2 {
+    font-size: min(9vw, 6svh);
+    max-width: 8em;
+  }
+  .live #waveguide .huge {
+    order: 1;
+    margin-top: auto;
+    font-size: min(34vw, 20svh);
+  }
+  .live #waveguide .per {
+    order: 2;
+    max-width: none;
+    margin-top: 18px;
+  }
+  .live #waveguide .lead {
+    order: 3;
+    max-width: none;
+    margin-top: 4px;
+    font-size: 17px;
+    font-weight: 500;
+  }
+  .live #waveguide .note {
+    order: 4;
+    max-width: none;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .live .through {
+    display: block;
+    padding: 0;
+  }
+  .live .through .huge {
+    position: absolute;
+    left: 18px;
+    top: var(--htop);
+    margin-top: 0 !important;
+  }
+  .live #waveguide .huge :is(a, b) {
+    font-size: 20px;
+    bottom: 0.9em;
+  }
+  .live #crystal .words {
+    display: block;
+    padding-top: calc(var(--bar) + 12px);
+  }
+  .live #crystal h2 {
+    font-size: min(12vw, 7.6svh);
+  }
+  .live #crystal .lead {
+    margin-top: 12px;
+    max-width: 17em;
+  }
+  .live #crystal .note {
+    display: none;
+  }
+  .live #kit .words {
+    width: auto;
+    padding-bottom: calc(26px + env(safe-area-inset-bottom));
+  }
+  .live #kit h2 {
+    font-size: min(13.4vw, 8.6svh);
+  }
+}
+/* Low, wide windows: a laptop with half the screen taken. */
+@media (min-width: 760px) and (max-height: 620px) and (orientation: landscape) {
+  :root {
+    --bar: 62px;
+  }
+  .live #wafer .lamp,
+  .live #mesh .note {
+    display: none;
+  }
+  .live #mesh .play {
+    padding-block: 8px;
+  }
+  .live #mesh h2,
+  .live #waveguide h2 {
+    max-width: none;
+    font-size: 6.6svh;
+  }
+  .live #mesh .head {
+    align-items: center;
+    padding-block: 2px 12px;
+  }
+  .live #mesh .lead {
+    max-width: none;
+  }
+  .live #waveguide .lead {
+    max-width: 22em;
+    margin-top: 10px;
+    font-size: 19px;
+  }
+  .live #waveguide .note {
+    max-width: 27em;
+    margin-top: 8px;
+  }
+  .live #waveguide .per {
+    max-width: none;
+  }
+  .live #waveguide .huge {
+    font-size: 36svh;
+  }
+  .live #mesh .outs li {
+    padding-block: 3px 4px;
+  }
+  .live #mesh .outs output {
+    font-size: 21px;
+    line-height: 1;
+  }
+}
+@media (max-width: 759px) and (max-height: 700px) {
+  .live #wafer .lamp {
+    display: none;
+  }
+  .live #kit h2 {
+    font-size: min(12vw, 7.4svh);
+  }
+}
+@media (min-width: 760px) and (max-width: 1100px) {
+  .live #mesh .note {
+    display: none;
+  }
+}
