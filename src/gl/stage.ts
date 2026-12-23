@@ -42,9 +42,9 @@ export class Stage {
     return trace;
   }
 
-  async loadBench(base: string): Promise<void> {
+  async loadBench(base: string, detail: number): Promise<void> {
     if (this.bench) return;
-    const bench = await kit(this.engine.room, base);
+    const bench = await kit(this.engine.room, base, detail);
     this.bench = bench;
     this.engine.levels.unshift(bench);
     await this.engine.warm();

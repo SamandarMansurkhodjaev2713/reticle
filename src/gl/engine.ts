@@ -20,7 +20,7 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { ROOM } from './glsl';
-import { COMPOSITE_FRAGMENT, COMPOSITE_VERTEX, FOCUS_FRAGMENT } from './composite';
+import { BENCH_FRAGMENT, COMPOSITE_FRAGMENT, COMPOSITE_VERTEX, FOCUS_FRAGMENT } from './composite';
 import type { KitLevel } from './levels/kit';
 import type { EyeLayout, Lens, Level, Pose, Shot } from './types';
 
@@ -32,6 +32,8 @@ const OPAQUE: Lens = { focus: -1e4, aperture: 1 };
 
 export interface Quality {
   readonly pixelRatio: number;
+  /** Most pixels a render target may hold. Each one costs 44 bytes of video memory at two samples. */
+  readonly pixels: number;
   readonly samples: number;
   readonly taps: number;
 }
@@ -42,12 +44,12 @@ export class Engine {
   readonly levels: Level[] = [];
   bench: KitLevel | null = null;
   private readonly eyeTarget: WebGLRenderTarget;
-  private readonly benchTarget: WebGLRenderTarget;
   private readonly camera = new PerspectiveCamera();
   private readonly flat = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly softTarget: WebGLRenderTarget;
   private readonly focus: RawShaderMaterial;
   private readonly composite: RawShaderMaterial;
+  private readonly onPage: RawShaderMaterial;
   private readonly screen = new Scene();
   private readonly quad: Mesh<PlaneGeometry, RawShaderMaterial>;
   private readonly size = new Vector2(1, 1);
@@ -75,7 +77,6 @@ export class Engine {
       generateMipmaps: false,
     };
     this.eyeTarget = new WebGLRenderTarget(4, 4, options);
-    this.benchTarget = new WebGLRenderTarget(4, 4, options);
     this.softTarget = new WebGLRenderTarget(4, 4, { ...options, samples: 0, depthBuffer: false });
     this.focus = new RawShaderMaterial({
       glslVersion: GLSL3,
@@ -98,13 +99,24 @@ export class Engine {
       depthTest: false,
       uniforms: {
         uSoft: { value: this.softTarget.texture },
-        uBench: { value: this.benchTarget.texture },
         uSize: { value: this.size },
         uCircle: { value: new Vector4() },
         uOpen: { value: 0 },
         uBlur: { value: 20 },
-        uBenchFade: { value: 0 },
         uBarrel: { value: 1 },
+      },
+    });
+    this.onPage = new RawShaderMaterial({
+      glslVersion: GLSL3,
+      vertexShader: COMPOSITE_VERTEX,
+      fragmentShader: BENCH_FRAGMENT,
+      transparent: true,
+      premultipliedAlpha: true,
+      depthTest: false,
+      uniforms: {
+        uEye: { value: this.eyeTarget.texture },
+        uSize: { value: this.size },
+        uBenchFade: { value: 0 },
       },
     });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.composite);
@@ -143,7 +155,11 @@ export class Engine {
   }
 
   resize(width: number, height: number): void {
-    this.ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
+    this.ratio = Math.min(
+      window.devicePixelRatio || 1,
+      this.quality.pixelRatio,
+      Math.sqrt(this.quality.pixels / (width * height)),
+    );
     this.renderer.setPixelRatio(this.ratio);
     this.renderer.setSize(width, height, false);
     this.renderer.getDrawingBufferSize(this.size);
@@ -231,50 +247,15 @@ export class Engine {
     const u = this.composite.uniforms;
     const blur = Math.min(26, Math.max(9, eye.sr * 0.045)) * this.ratio;
 
-    if (shot.barrel > 0) {
-      const half = Math.hypot(size.x, size.y);
-      const reach = eye.r * this.ratio + eye.open * half + blur;
-      const cx = eye.x * this.ratio;
-      const cy = size.y - eye.y * this.ratio;
-      const x0 = Math.max(0, Math.floor(cx - reach));
-      const y0 = Math.max(0, Math.floor(cy - reach));
-      const x1 = Math.min(size.x, Math.ceil(cx + reach));
-      const y1 = Math.min(size.y, Math.ceil(cy + reach));
-      const area = this.rect.set(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
-      this.eyeTarget.viewport.copy(area);
-      this.eyeTarget.scissor.copy(area);
-      this.eyeTarget.scissorTest = true;
-      renderer.setRenderTarget(this.eyeTarget);
-      renderer.setClearColor(0x0a0703, 1);
-      renderer.clear();
-      for (const level of this.levels) {
-        const fade = level.fade(frame);
-        if (fade <= 0.002) continue;
-        level.shared.uFade.value = fade;
-        level.shared.uTime.value = frame.time;
-        Engine.lamp(level, shot.lamp);
-        level.update?.(frame);
-        this.aim(level, shot.pose, eye, frame.z, shot.lens, area);
-        renderer.clearDepth();
-        renderer.render(level.scene, this.camera);
-      }
-      this.softTarget.viewport.copy(area);
-      this.softTarget.scissor.copy(area);
-      this.softTarget.scissorTest = true;
-      const blurring = this.focus.uniforms['uBlur'];
-      if (blurring) blurring.value = blur;
-      this.quad.material = this.focus;
-      renderer.setRenderTarget(this.softTarget);
-      renderer.render(this.screen, this.flat);
-      this.quad.material = this.composite;
-    }
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
 
     const bench = this.bench;
     if (bench && shot.bench && shot.bench.fade > 0) {
-      if (this.benchTarget.width !== size.x || this.benchTarget.height !== size.y) {
-        this.benchTarget.setSize(size.x, size.y);
-      }
-      renderer.setRenderTarget(this.benchTarget);
+      this.eyeTarget.viewport.set(0, 0, size.x, size.y);
+      this.eyeTarget.scissorTest = false;
+      renderer.setRenderTarget(this.eyeTarget);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
       bench.shared.uFade.value = 1;
@@ -286,11 +267,46 @@ export class Engine {
       this.aim(bench, shot.bench.pose, shot.bench.eye, shot.bench.z, OPAQUE, area);
       renderer.render(bench.scene, this.camera);
       bench.onPage(false);
+      const fade = this.onPage.uniforms['uBenchFade'];
+      if (fade) fade.value = shot.bench.fade;
+      this.paint(this.onPage, null);
     }
+    if (bench && !frame.returning) bench.release();
 
-    renderer.setRenderTarget(null);
-    renderer.setClearColor(0x000000, 0);
+    if (shot.barrel <= 0) return;
+    const half = Math.hypot(size.x, size.y);
+    const reach = eye.r * this.ratio + eye.open * half + blur;
+    const cx = eye.x * this.ratio;
+    const cy = size.y - eye.y * this.ratio;
+    const x0 = Math.max(0, Math.floor(cx - reach));
+    const y0 = Math.max(0, Math.floor(cy - reach));
+    const x1 = Math.min(size.x, Math.ceil(cx + reach));
+    const y1 = Math.min(size.y, Math.ceil(cy + reach));
+    const area = this.rect.set(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    this.eyeTarget.viewport.copy(area);
+    this.eyeTarget.scissor.copy(area);
+    this.eyeTarget.scissorTest = true;
+    renderer.setRenderTarget(this.eyeTarget);
+    renderer.setClearColor(0x0a0703, 1);
     renderer.clear();
+    for (const level of this.levels) {
+      const fade = level.fade(frame);
+      if (fade <= 0.002) continue;
+      level.shared.uFade.value = fade;
+      level.shared.uTime.value = frame.time;
+      Engine.lamp(level, shot.lamp);
+      level.update?.(frame);
+      this.aim(level, shot.pose, eye, frame.z, shot.lens, area);
+      renderer.clearDepth();
+      renderer.render(level.scene, this.camera);
+    }
+    this.softTarget.viewport.copy(area);
+    this.softTarget.scissor.copy(area);
+    this.softTarget.scissorTest = true;
+    const blurring = this.focus.uniforms['uBlur'];
+    if (blurring) blurring.value = blur;
+    this.paint(this.focus, this.softTarget);
+
     u['uCircle']?.value.set(eye.x * this.ratio, size.y - eye.y * this.ratio, eye.r * this.ratio, 0);
     const set = (name: string, value: number): void => {
       const uniform = u[name];
@@ -298,17 +314,23 @@ export class Engine {
     };
     set('uOpen', eye.open);
     set('uBlur', blur);
-    set('uBenchFade', shot.bench?.fade ?? 0);
     set('uBarrel', shot.barrel);
-    renderer.render(this.screen, this.flat);
+    this.paint(this.composite, null);
+  }
+
+  /** One full-screen pass. */
+  private paint(material: RawShaderMaterial, target: WebGLRenderTarget | null): void {
+    this.quad.material = material;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.screen, this.flat);
   }
 
   dispose(): void {
     this.eyeTarget.dispose();
-    this.benchTarget.dispose();
     this.softTarget.dispose();
     this.focus.dispose();
     this.composite.dispose();
+    this.onPage.dispose();
     this.quad.geometry.dispose();
     this.room.dispose();
     this.renderer.dispose();

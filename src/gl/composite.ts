@@ -32,12 +32,33 @@ void main(){
   o=vec4(sum/total,spread/total);
 }`;
 
+/** Filmic curve with a soft shoulder; keeps the room yellow instead of bleaching it. */
+const DEVELOP = /* glsl */ `
+vec3 develop(vec3 x){
+  x*=0.92;
+  vec3 y=(x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14);
+  y=clamp(y,0.0,1.0);
+  return mix(12.92*y,1.055*pow(max(y,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,y));
+}`;
+
+/** The kit on the page: drawn before the eyepiece, so both can share one large render target. */
+export const BENCH_FRAGMENT = /* glsl */ `
+precision highp float;
+uniform sampler2D uEye;
+uniform vec2 uSize; uniform float uBenchFade;
+out vec4 o;
+${DEVELOP}
+void main(){
+  vec4 b=texture(uEye,gl_FragCoord.xy/uSize);
+  o=vec4(develop(b.rgb/max(b.a,1e-3))*b.a,b.a)*uBenchFade;
+}`;
+
 /** Second pass: smooths the grain the spiral leaves, then puts the eyepiece on the page. */
 export const COMPOSITE_FRAGMENT = /* glsl */ `
 precision highp float;
-uniform sampler2D uSoft,uBench;
+uniform sampler2D uSoft;
 uniform vec2 uSize; uniform vec4 uCircle;
-uniform float uOpen,uBlur,uBenchFade,uBarrel;
+uniform float uOpen,uBlur,uBarrel;
 out vec4 o;
 float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
 
@@ -55,31 +76,18 @@ vec3 picture(vec2 at){
   return sum/total;
 }
 
-// Filmic curve with a soft shoulder; keeps the room yellow instead of bleaching it.
-vec3 develop(vec3 x){
-  x*=0.92;
-  vec3 y=(x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14);
-  y=clamp(y,0.0,1.0);
-  return mix(12.92*y,1.055*pow(max(y,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,y));
-}
+${DEVELOP}
 
 void main(){
   vec2 at=gl_FragCoord.xy, d=at-uCircle.xy;
   float r=length(d), R=uCircle.z+uOpen*length(uSize)*1.05;
   float ring=uCircle.z*0.135*(1.0-uOpen), outer=R+ring;
-  o=vec4(0.0);
-
-  if(uBenchFade>0.0){
-    vec4 b=texture(uBench,at/uSize);
-    o=vec4(develop(b.rgb/max(b.a,1e-3))*b.a,b.a)*uBenchFade;
-  }
-  if(uBarrel<=0.0) return;
 
   // the eyepiece stands on the page and drops a shadow away from the ceiling light
   float lift=uCircle.z*0.10*(1.0-uOpen);
   float s=length(d-vec2(lift*0.7,-lift*1.3))-outer;
   float shade=(1.0-smoothstep(-lift*0.9,lift*1.7,s))*0.42*uBarrel*(1.0-uOpen);
-  o=vec4(o.rgb*(1.0-shade)+vec3(0.20,0.11,0.0)*shade,o.a*(1.0-shade)+shade);
+  o=vec4(vec3(0.20,0.11,0.0)*shade,shade);
 
   float body=clamp(outer-r+0.5,0.0,1.0)*uBarrel;
   if(body<=0.0) return;

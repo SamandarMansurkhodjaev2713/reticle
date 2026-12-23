@@ -2,6 +2,7 @@ import {
   type BufferGeometry,
   CylinderGeometry,
   InstancedMesh,
+  LinearFilter,
   Matrix4,
   Mesh,
   type MeshStandardMaterial,
@@ -9,8 +10,7 @@ import {
   PlaneGeometry,
   Scene,
   SRGBColorSpace,
-  type Texture,
-  TextureLoader,
+  Texture,
   Vector3,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -30,19 +30,36 @@ export interface KitLevel extends Level {
   onPage(value: boolean): void;
   /** Red test light in the first `count` fibres. */
   lightUp(count: number): void;
+  /** Give the baked light back to the driver. It is sent again when the kit comes into view. */
+  release(): void;
 }
 
 /** 10^0 m. The dev kit on a bench. One unit is 100 mm, zero is the face of the die. */
-export async function kit(room: Texture, base: string): Promise<KitLevel> {
+export async function kit(room: Texture, base: string, detail: number): Promise<KitLevel> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const images = new TextureLoader();
+  // the bake is stored at 2048; a phone shows the kit small enough for a quarter of that
+  const image = async (name: string, size: number, flip: boolean): Promise<Texture> => {
+    const file = await fetch(`${base}models/${name}.webp`);
+    const bitmap = await createImageBitmap(await file.blob(), {
+      resizeWidth: size,
+      resizeHeight: size,
+      resizeQuality: 'high',
+      imageOrientation: flip ? 'flipY' : 'none',
+      colorSpaceConversion: 'none',
+    });
+    const texture = new Texture(bitmap);
+    texture.generateMipmaps = false;
+    texture.minFilter = LinearFilter;
+    texture.flipY = false;
+    texture.needsUpdate = true;
+    return texture;
+  };
   const [model, light, shade] = await Promise.all([
     loader.loadAsync(`${base}models/kit.glb`),
-    images.loadAsync(`${base}models/kit-light.webp`),
-    images.loadAsync(`${base}models/kit-shade.webp`),
+    image('kit-light', detail, false),
+    image('kit-shade', 768, true),
   ]);
   light.colorSpace = SRGBColorSpace;
-  light.flipY = false;
   shade.colorSpace = NoColorSpace;
 
   const scene = new Scene();
@@ -157,16 +174,24 @@ void main(){
   die.position.z = 0.0006;
   scene.add(die);
 
+  let sent = false;
   return {
     scene,
     shared,
     unit: 0.1,
     origin: new Vector3(),
     onPage: (value) => {
+      sent = true;
       uniforms.uPage.value = value ? 1 : 0;
     },
     lightUp: (count) => {
       uniforms.uLit.value = count;
+    },
+    release: () => {
+      if (!sent) return;
+      sent = false;
+      light.dispose();
+      shade.dispose();
     },
     fade: ({ z, returning }) => (returning ? smooth(-2.5, -2.1, z) : 0),
   };

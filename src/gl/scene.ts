@@ -21,16 +21,17 @@ interface Point {
 export class Scene {
   private readonly stage: Stage;
   private view: View;
+  private readonly small: boolean;
 
   constructor(context: WebGL2RenderingContext, view: View, inputs: Inputs) {
-    const small = view.phone || matchMedia('(pointer: coarse)').matches;
+    this.small = view.phone || matchMedia('(pointer: coarse)').matches;
     this.stage = new Stage(
       context,
-      small
-        ? { pixelRatio: 1.75, samples: 2, taps: 24 }
-        : { pixelRatio: 1.5, samples: 4, taps: 44 },
+      this.small
+        ? { pixelRatio: 1.75, pixels: 1.01e6, samples: 2, taps: 24 }
+        : { pixelRatio: 1.5, pixels: 2.1e6, samples: 2, taps: 44 },
       inputs,
-      !small,
+      !this.small,
     );
     this.view = view;
     this.stage.engine.resize(view.width, view.height);
@@ -46,7 +47,7 @@ export class Scene {
   }
 
   loadBench(base: string): Promise<void> {
-    return this.stage.loadBench(base);
+    return this.stage.loadBench(base, this.small ? 1024 : 2048);
   }
 
   /** Spend less per frame. Returns false when there is nothing left to give up. */

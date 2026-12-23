@@ -408,13 +408,11 @@ export class Home {
       this.barText.textContent = `${String(Number((length / unit[0]).toPrecision(2))).replace('.', russian ? ',' : '.')} ${unit[1]}`;
     const phoneOpen = view.phone && shot.eye.open > 0.2;
     bar?.style.setProperty('--bw', `${(length * perMetre).toFixed(1)}px`);
-    // with the frame open the middle belongs to the buttons, so the bar steps aside
-    const bx = shot.eye.sx + (view.width * 0.63 - shot.eye.sx) * smooth(0.3, 1, shot.eye.open);
-    bar?.style.setProperty('--bx', `${bx.toFixed(1)}px`);
-    bar?.style.setProperty(
-      '--by',
-      `${Math.min(shot.eye.sy + shot.eye.sr * 0.7, view.height - 62).toFixed(1)}px`,
-    );
+    // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
+    const aside = smooth(0.3, 1, shot.eye.open);
+    const low = Math.min(shot.eye.sy + shot.eye.sr * 0.7, view.height - 62);
+    bar?.style.setProperty('--bx', `${mix(shot.eye.sx, view.width * 0.63, aside).toFixed(1)}px`);
+    bar?.style.setProperty('--by', `${mix(low, view.height * 0.73, aside).toFixed(1)}px`);
     bar?.style.setProperty(
       '--bar-on',
       phoneOpen ? '0' : String(1 - smooth(LAST - 0.36, LAST - 0.28, u)),
