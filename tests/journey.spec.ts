@@ -1,0 +1,158 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const HOME = './?lang=en';
+const errors = new WeakMap<Page, string[]>();
+
+test.beforeEach(({ page }) => {
+  const seen: string[] = [];
+  errors.set(page, seen);
+  page.on('console', (m) => m.type() === 'error' && seen.push(m.text()));
+  page.on('pageerror', (e) => seen.push(e.message));
+});
+test.afterEach(({ page }) => {
+  expect(errors.get(page)).toEqual([]);
+});
+
+const ready = (page: Page) =>
+  expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
+const fill = async (page: Page): Promise<void> => {
+  await page.getByLabel('Name').fill('Ada Reed');
+  await page.getByLabel('Work email').fill('ada@lab.example');
+  await page.getByLabel('Lab or company').fill('Optics group');
+  await page.getByLabel('What would you run on it first?').fill('A small transformer block');
+};
+
+test('from the first screen to a request, by pointer', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Light does the math.');
+  await page.getByRole('banner').locator('.mark').click();
+  await expect(page).toHaveURL(/#kit$/);
+  await expect(page.getByLabel('Name')).toBeInViewport();
+  await fill(page);
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+  await expect(page.locator('[data-for]')).toContainText('Ada Reed, Optics group');
+  await page.getByRole('button', { name: 'Change it' }).click();
+  await expect(page.getByLabel('Name')).toHaveValue('Ada Reed');
+});
+
+test('the form explains an error, survives a failure, keeps the answers', async ({ page }) => {
+  await page.goto('kit.html?lang=en');
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await expect(page.locator('#name-error')).toContainText('we need a name');
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await fill(page);
+  await expect(page.locator('#name-error')).toBeEmpty();
+  await page.getByText('Demo controls').click();
+  await page.getByLabel('Fail the next send').check();
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await expect(page.locator('.failed')).toContainText('Your answers are still here');
+  await expect(page.getByLabel('Work email')).toHaveValue('ada@lab.example');
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+});
+
+test('light and arithmetic agree, and output 1 can be cancelled', async ({ page }) => {
+  await page.goto(`${HOME}#mesh`);
+  await ready(page);
+  const light = page.locator('#mesh [data-light]');
+  const sum = page.locator('#mesh [data-sum]');
+  const same = async (): Promise<string[]> => {
+    const [a, b] = [await light.allTextContents(), await sum.allTextContents()];
+    expect(a).toEqual(b);
+    return a;
+  };
+  await expect(light.first()).not.toHaveText('0');
+  const before = await same();
+  await page.getByRole('button', { name: 'Set both to 1' }).click();
+  expect(await same()).not.toEqual(before);
+  await page.getByRole('button', { name: 'Cancel output 1' }).click();
+  await expect(light.first()).toHaveText(/^−?0\.0\d$/);
+  await same();
+  const a = page.getByLabel(/Input a/);
+  await a.focus();
+  await a.press('End');
+  await expect(page.locator('#mesh [data-value=a]')).toHaveText('1.00');
+  await same();
+});
+
+test('an input is dragged along its waveguide', async ({ page }) => {
+  await page.goto(`${HOME}#mesh`);
+  await ready(page);
+  const slider = page.locator('#mesh [data-input=b]');
+  await expect(slider).toBeInViewport();
+  await page.waitForTimeout(600);
+  const box = await slider.boundingBox();
+  if (!box) throw new Error('no slider');
+  await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2);
+  await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(-0.5);
+});
+
+test('scrolling and the ring change the scale', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  await page.getByRole('button', { name: /Scales/ }).click();
+  const menu = page.getByRole('dialog');
+  await expect(menu).toBeVisible();
+  await menu.getByRole('link', { name: /Crystal/ }).click();
+  await expect(menu).toBeHidden();
+  await expect(page).toHaveURL(/#crystal$/, { timeout: 12_000 });
+  // the flight ends by handing focus to the heading it arrived at
+  await expect(page.getByRole('heading', { name: 'Can it be made?' })).toBeFocused();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(page).toHaveURL(/#wafer$/);
+});
+
+test('a deep link opens its scale', async ({ page }) => {
+  await page.goto(`${HOME}#waveguide`);
+  await expect(page.getByRole('heading', { name: 'Why is it efficient?' })).toBeInViewport();
+  await expect(page.locator('#waveguide .words')).toHaveClass(/on/);
+});
+
+test('languages keep the place and the choice', async ({ page }) => {
+  await page.goto('document.html?lang=en');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  const link = page.locator('a.lang[lang=ru]').first();
+  await page.goto(new URL((await link.getAttribute('href')) ?? '', page.url()).href);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reticle документом');
+});
+
+test('404 can be brought into focus', async ({ page }) => {
+  await page.goto('404.html');
+  const heading = page.getByRole('heading', { level: 1 });
+  const soft = () => heading.evaluate((h) => parseFloat(h.style.getPropertyValue('--soft')));
+  expect(await soft()).toBeGreaterThan(5);
+  const knob = page.getByRole('slider');
+  await knob.fill('64');
+  expect(await soft()).toBe(0);
+  await expect(page.getByRole('link', { name: 'Back to the wafer' })).toBeVisible();
+});
+
+test.describe('by keyboard', () => {
+  test.skip(({ isMobile }) => isMobile, 'phones have no Tab key');
+  test('digits, plus, minus and the skip link', async ({ page, browserName }) => {
+    await page.goto(HOME);
+    await ready(page);
+    await page.keyboard.press('3');
+    await expect(page).toHaveURL(/#mesh$/, { timeout: 12_000 });
+    await page.keyboard.press('-');
+    await expect(page).toHaveURL(/#chip$/, { timeout: 12_000 });
+    await page.keyboard.press('+');
+    await expect(page).toHaveURL(/#mesh$/, { timeout: 12_000 });
+    await page.goto('kit.html?lang=en');
+    // Safari moves between links with Option and Tab unless a system setting says otherwise
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press(tab);
+      if (await page.getByLabel('Name').evaluate((e) => e === document.activeElement)) break;
+    }
+    for (const text of ['Ada', 'ada@lab.example', 'Lab', 'A matrix I know the answer to']) {
+      await page.keyboard.type(text);
+      await page.keyboard.press(tab);
+    }
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Request logged.' })).toBeVisible();
+  });
+});
