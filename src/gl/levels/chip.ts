@@ -19,7 +19,7 @@ import type { LightField } from '../light';
 
 const mm = 0.1;
 
-/** The printed face of the die: blocks, the fan-in from 250 um to 62 um, and the mesh itself. */
+/** The printed face of the die: blocks, one laser's splitter tree, the fan-in from 250 um to 62 um, and the mesh itself. */
 const face = (shared: Shared, light: LightField) =>
   surface({
     shared,
@@ -28,6 +28,8 @@ const face = (shared: Shared, light: LightField) =>
     chunks: [DIE, RAIL, light.chunk],
     fragment: /* glsl */ `
 const float PITCH=0.25;
+// where the splitter tree starts and ends, millimetres
+const vec2 TREE=vec2(-11.2,-7.7);
 void main(){
   vec2 p=vP.xy*10.0; float px=uPixel*10.0*1.4;
   vec3 V=normalize(cameraPosition-vP), L=normalize(uLamp*30.0-vP);
@@ -45,9 +47,9 @@ void main(){
     c*=mix(0.55,0.8+0.6*hash(id),cell);
   }
   // 64 rails: laser pitch at the edges, mesh pitch in the middle
-  float ax=abs(p.x), pitch=mix(0.062,PITCH,smoothstep(4.2,9.2,ax));
+  float ax=abs(p.x), pitch=mix(0.062,PITCH,p.x<0.0?smoothstep(4.4,6.9,ax):smoothstep(4.2,8.6,ax));
   float n=31.5-p.y/pitch, i=floor(n+0.5), lit=0.0;
-  if(ax<9.6&&i>=0.0&&i<=63.0){
+  if(p.x>TREE.y&&p.x<9.6&&i>=0.0&&i<=63.0){
     float d=abs(n-i)*pitch, w=max(0.004,px*0.55);
     float line=smoothstep(w+px,w,d)*min(1.0,0.004/px*3.0+0.25);
     if(ax<4.0){
@@ -65,6 +67,20 @@ void main(){
       float q=dot(waveAt(rail,p.x*10.0),waveAt(rail,p.x*10.0));
       lit=q*smoothstep(0.004+px*1.2,0.002,d)*min(1.0,0.012/px+0.35);
     }
+  }
+  // One laser, halved six times. Sixty-four separate lasers would have no common phase to interfere with.
+  if(p.x<TREE.y&&p.x>TREE.x){
+    // early branches part widest, so they get the longest run
+    float run=(p.x-TREE.x)/(TREE.y-TREE.x), s=6.0*pow(run,1.5), n=floor(s), t=smoothstep(0.0,1.0,s-n);
+    float many=exp2(n+1.0), wide=16.0/many, mid=(many-1.0)*0.5, j=floor(p.y/wide+mid+0.5), best=9.0;
+    for(float k=-1.0;k<2.0;k++){
+      float m=clamp(j+k,0.0,many-1.0), up=mod(m,2.0)<0.5?1.0:-1.0;
+      best=min(best,abs(p.y-((m-mid)+up*0.5*(1.0-t))*wide));
+    }
+    float slope=wide*3.0*t*(1.0-t)*9.0*sqrt(run)/(TREE.y-TREE.x), w=0.014*min(sqrt(1.0+slope*slope),7.0);
+    c=mix(c,mirror*vec3(0.60,0.56,0.46),smoothstep(w+px,w,best)*0.6);
+    // every branch holds more than one channel's worth, so on this exposure the whole tree is at full scale
+    lit=smoothstep(w+px,w*0.4,best)*min(1.0,0.012/px+0.35);
   }
   c+=infrared(lit)*1.3;
   // seal ring and scribe edge
@@ -109,18 +125,22 @@ export function chip(light: LightField, room: Texture): Level {
   const rail = (i: number): number => (31.5 - i) * 0.25;
   const all = Array.from({ length: 64 }, (_, i) => i);
 
-  // lasers: a III-V chiplet per rail with a gold stripe and a bond pad
+  // the laser: one III-V chiplet with a gold stripe, and a bond pad on either side of it
+  rows(parts, new BoxGeometry(1.3 * mm, 1.7 * mm, 0.22 * mm), compound, [[-11.9, 0, 0.11]]);
+  rows(parts, new BoxGeometry(1.24 * mm, 0.22 * mm, 0.02 * mm), gold, [[-11.9, 0, 0.23]]);
+  rows(parts, new BoxGeometry(0.8 * mm, 0.42 * mm, 0.02 * mm), gold, [
+    [-11.9, 0.52, 0.23],
+    [-11.9, -0.52, 0.23],
+  ]);
+  // modulators: a pair of electrodes along every channel
   rows(
     parts,
-    new BoxGeometry(1.36 * mm, 0.17 * mm, 0.1 * mm),
-    compound,
-    all.map((i) => [-10.4, rail(i), 0.05]),
-  );
-  rows(
-    parts,
-    new BoxGeometry(1.1 * mm, 0.05 * mm, 0.012 * mm),
+    new BoxGeometry(0.82 * mm, 0.05 * mm, 0.03 * mm),
     gold,
-    all.map((i) => [-10.4, rail(i), 0.106]),
+    all.flatMap((i) => [
+      [-7.25, rail(i) + 0.06, 0.015] as const,
+      [-7.25, rail(i) - 0.06, 0.015] as const,
+    ]),
   );
   // detectors: germanium on a gold frame
   rows(
@@ -138,7 +158,10 @@ export function chip(light: LightField, room: Texture): Level {
   // pads round the edge, each with its solder ball
   const pads: [number, number, number][] = [];
   for (let x = -11.7; x <= 11.71; x += 0.52) pads.push([x, 9.1, 0.008], [x, -9.1, 0.008]);
-  for (let y = -8.32; y <= 8.33; y += 0.52) pads.push([12.1, y, 0.008], [-12.1, y, 0.008]);
+  for (let y = -8.32; y <= 8.33; y += 0.52) {
+    pads.push([12.1, y, 0.008]);
+    if (Math.abs(y) > 1.3) pads.push([-12.1, y, 0.008]);
+  }
   rows(parts, new BoxGeometry(0.34 * mm, 0.34 * mm, 0.016 * mm), gold, pads);
   const ball = new SphereGeometry(0.13 * mm, 18, 10);
   rows(

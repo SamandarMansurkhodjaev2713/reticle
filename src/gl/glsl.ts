@@ -73,7 +73,7 @@ float inside(vec2 p,vec2 c,vec2 h,float a){ vec2 e=h-abs(p-c); return clamp(min(
 vec3 block(vec2 p){
   vec2 q=abs(p);
   if(q.x<4.0&&q.y<2.0) return vec3(1240.,1.,.62);
-  if(p.x>-11.2&&p.x<-9.6&&q.y<8.2) return vec3(1680.,0.,.55);
+  if(p.x>-7.7&&p.x<-6.8&&q.y<8.2) return vec3(1680.,0.,.55);
   if(p.x<11.2&&p.x>9.6&&q.y<8.2) return vec3(1460.,0.,.72);
   if(q.x<5.4&&q.y>3.0&&q.y<8.3){
     float n=floor((p.x+5.4)/1.8)+(p.y>0.?0.:7.);
