@@ -4,7 +4,7 @@
 
 **Law.** Everything is a picture through one lens. It has a scale, a focus and a lamp. A section never slides or fades up: the scale changes and focus follows. Yellow is the light of the room and the paper of the page. Colour inside the eyepiece belongs to matter: grey-blue silicon, interference in the oxide, gold heaters. Nothing glows unless a formula in the code made it bright.
 
-**Main scene.** At 10⁻⁴ m the eyepiece opens to the whole window, once. Two inputs sit on their own waveguides. Drag them and a complex wave runs through six interferometers. At the ends stand two numbers: what the light gave, and what ordinary matrix arithmetic gives. Cancel output 1 and watch one strip go dark.
+**Main scene.** At 10⁻⁴ m the eyepiece opens to the whole window, once. Two inputs sit on their own waveguides. Drag them and a complex wave runs through six interferometers. At the end of every strip stands its row of the table, 0.93a + 0.12b, and two results: what the light gave, and what ordinary arithmetic gives. Cancel output 1 and watch one strip go dark.
 
 ## Storyboard, computer
 
@@ -15,7 +15,7 @@
 5. The barrel runs out past the window edges.
 6. 10⁻⁴. The mesh, full window. The main scene.
 7. The barrel closes. The camera drops beside a sawn edge.
-8. 10⁻⁶. The end of a waveguide. 0.3 pJ stands across the rim: black on paper, yellow inside.
+8. 10⁻⁶. The end of a waveguide. 0.3 pJ stands beside it on the paper.
 9. 10⁻⁷ to 10⁻⁸. The wall fills the frame and its roughness appears, then the first lattice fringes.
 10. 10⁻⁹. A horizon of black metal, atoms below it, the heading small and exact.
 11. Straight back out through every scale. The eyepiece shrinks until it frames the chip in its socket.
@@ -27,7 +27,7 @@ One screen, one thought. The eyepiece is almost as wide as the glass.
 
 1. Wafer on top, words below. The finger is the lamp; tilting is a separate button, because it needs permission.
 2. Words on top, chip below.
-3. The mesh stands upright: light climbs from the sliders under the thumb to the numbers at the top.
+3. The mesh stands upright: light climbs from the sliders under the thumb to the table at the top, and a thin line joins each column to its own strip.
 4. Waveguide, then the number across the full width.
 5. Atoms fill the lower half.
 6. The kit, turned with one finger. It leaves with the scroll.
@@ -41,6 +41,8 @@ Two fingers zoom the dive. One finger always scrolls the page.
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | The kit carries the same 64 × 64 chip          | One product. The page shows a 4 × 4 corner of its mesh, because four numbers can be checked by eye |
 | Strips drawn wider, wave about 70 times longer | At true size a 450 nm strip in a 400 µm field is one pixel. The page says so next to the picture   |
+| One laser, split into 64 channels              | Channels have to interfere, so they need a common phase. Separate lasers would drift apart         |
+| The header is solid paper                      | The form and the eyepiece both pass under it                                                       |
 | Yellow plates under words on the mesh          | Text over moving light failed contrast. Plates belong to the page, not to the scene                |
 | The dive ends on the roughest spot of the wall | The sentence there is about walls                                                                  |
 | WebGL 2                                        | Nothing in the scene needs more, and every target browser has it                                   |

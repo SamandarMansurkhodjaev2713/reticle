@@ -20,4 +20,33 @@ Each round: fresh frames, one named flaw, one change, one check.
 | 7     | Minified buttons lost their weight                          | Width moved to a variable, out of the `font` shorthand                                                          | Built frames, no text under 12 px in WebKit      |
 | 8     | Render targets came to about 370 MB by calculation          | Kit and eyepiece share one target, pixel cap, light released                                                    | Table in MOTION.md, same frames before and after |
 
+## Independent review 1
+
+A second pair of eyes went through the built site without knowing how it was made: six serious findings, fifteen small ones.
+
+| Finding                                                             | Change                                                                                                            | Check                                                |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| After sending, the answer stayed above the window, under the header | The page moves to the answer as it takes focus                                                                    | Test: heading fully in view, nothing painted over it |
+| Header was transparent and text ran under the logo                  | Solid yellow, always                                                                                              | Frames of the form and of both dark transitions      |
+| 844 × 390 was broken                                                | Its own staging for all six scales, the form and the menu                                                         | Frames, 844 × 390 in the size tests                  |
+| "The product" said nothing to a newcomer                            | The lead says a table of numbers is multiplied by two inputs, and the table is on the screen, row by row          | Test: shown terms × inputs give the shown result     |
+| On a phone the bright strip arrived under somebody else's plate     | Columns are headed y₁ to y₄ and a line joins each to its strip; the camera looks along the strips, so they spread | Frames at 390 and 360 px                             |
+| 64 separate lasers have no common phase                             | One laser, a tree that splits it six times, 64 modulators. In the 3D scene, the texts and the photographs         | Close frame of the chip, both languages              |
+| "Light never leaves the strip"                                      | The strip guides the light; the caption mentions the field outside                                                | Read again in both languages                         |
+| "Almost the whole field"                                            | The die takes the full 26 mm width of a 26 × 33 mm field                                                          | Arithmetic                                           |
+| 0.3 pJ was never turned into watts                                  | The paper now says about 6 W for the chip and about 1 mW per heater, as part of the target                        | 0.3 pJ × 4096 × 5 GHz = 6.1 W; 6.1 W / 4096 = 1.5 mW |
+| Eight fibres beside 64 channels                                     | They are test leads, and the page says so                                                                         | Read again                                           |
+| The number was cut by the window and by the rim                     | Smaller, clear of both; the two-colour trick is gone                                                              | Frames at 1440, 1280, 1200 and 768 px                |
+| Half of the waveguide view was empty                                | The strip is drawn 1.7 times larger                                                                               | Frames                                               |
+| Output plates merged                                                | One line each, column names once                                                                                  | Test: no two plates overlap at nine sizes            |
+| Words hung half-transparent over the dark                           | They leave before the barrel moves                                                                                | Eight frames across each gap                         |
+| Same frame for more than a screen of scrolling                      | Mesh 320 to 270, crystal 330 to 260 hundredths of a window                                                        | Same frames                                          |
+| Phones lacked the note on false colour                              | A short one stands under the mesh. Phones lower than 700 px keep the space for the mesh; the working paper has it | Frames at 390 and 360 px                             |
+| "An engineer replies" in a demo                                     | It says nothing was sent and nobody will reply                                                                    | Read again                                           |
+
+Not changed:
+
+- Lower half of the waveguide view stays quiet. It is glass and the silicon under it, and the strip needs something dark to shine against.
+- Suspected jagged edges on the fibres of the kit. The memory budget allows two samples per pixel there. The review marked it as unverified.
+
 Still weak: the die on the kit looks brown from some lamp angles; between 10⁻⁷ and 10⁻⁸ the picture is quieter than its neighbours; on phones the mesh shows fewer interferometers than on a computer.
