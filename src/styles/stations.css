@@ -188,7 +188,7 @@
   height: 230svh;
 }
 .live #crystal {
-  height: 205svh;
+  height: 150svh;
 }
 .live #kit {
   height: 145svh;
@@ -651,9 +651,13 @@
     left: 0;
     top: 0;
     margin: 0;
-    transform: translate(var(--name)) translate(-50%, -50%);
+    /* the two strips may run closer than two labels are wide */
+    transform: translate(var(--name)) translate(-68%, -50%);
     font-size: 18px;
     white-space: nowrap;
+  }
+  .live #mesh .in-b .name {
+    transform: translate(var(--name)) translate(-32%, -50%);
   }
   .live #mesh .in .what {
     position: absolute;
@@ -771,8 +775,11 @@
   .live #crystal .note {
     display: none;
   }
+  .live #mesh {
+    height: 195svh;
+  }
   .live #kit {
-    height: 165svh;
+    height: 135svh;
   }
   .live #kit .words {
     top: 0;
@@ -784,6 +791,9 @@
   }
 }
 @media (max-width: 759px) and (max-height: 700px) {
+  .live #mesh .lead {
+    display: none;
+  }
   .live #wafer .tilt:not([hidden]) {
     display: none;
   }
@@ -865,6 +875,9 @@
     grid-template-columns: 20px 112px 50px 88px;
     gap: 8px;
     padding: 0 8px;
+  }
+  .live #mesh .heads {
+    font-size: 14px;
   }
   .live #mesh .outs .eq {
     font-size: 16px;

@@ -43,6 +43,9 @@ export function glide(t: number, r: number): number {
 
 /** Shares of a screen spent travelling past and ahead of the edge between two sections. */
 const TRAVEL = [0.15, 1.35] as const;
+/** The way out runs by the clock, so the scroll only has to wind the ring and let go. */
+const OUT = [0.15, 0.75] as const;
+const travel = (i: number): readonly [number, number] => (i === LAST - 1 ? OUT : TRAVEL);
 
 export interface Band {
   readonly top: number;
@@ -56,8 +59,9 @@ export function journeyAt(y: number, view: number, bands: readonly Band[]): numb
     const next = bands[i + 1];
     if (!band) break;
     if (!next) return i;
-    const leave = next.top - view * TRAVEL[1];
-    const arrive = next.top + view * TRAVEL[0];
+    const [after, before] = travel(i);
+    const leave = next.top - view * before;
+    const arrive = next.top + view * after;
     if (y < leave) return i;
     if (y < arrive) return i + (y - leave) / (arrive - leave);
   }
@@ -75,8 +79,9 @@ export function scrollAt(u: number, view: number, bands: readonly Band[]): numbe
   const i = Math.min(LAST - 1, Math.floor(u));
   const next = bands[i + 1];
   if (!next) return 0;
-  const leave = next.top - view * TRAVEL[1];
-  const arrive = next.top + view * TRAVEL[0];
+  const [after, before] = travel(i);
+  const leave = next.top - view * before;
+  const arrive = next.top + view * after;
   return mix(leave, arrive, clamp(u - i));
 }
 

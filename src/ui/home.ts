@@ -46,14 +46,14 @@ const WINDOWS = [
   [0.3, 0.06],
   [0.05, 0],
 ] as const;
-/** Upright the glass moves up and down, so a text has its place later and for less. */
-const UPRIGHT_BEFORE = 0.15;
+/** Upright the glass only moves up and down over the words, so theirs is one window for all. */
+const UPRIGHT = [0.17, 0.2] as const;
 /** Lines said between two scales: from, to, and the same upright. */
 const PASSES = [
-  [0.24, 0.38, 0.24, 0.68],
-  [1.22, 1.5, 1.26, 1.82],
-  [2.44, 2.7, 2.2, 2.78],
-  [3.24, 3.64, 3.24, 3.68],
+  [0.24, 0.38, 0.24, 0.8],
+  [1.22, 1.5, 1.24, 1.8],
+  [2.44, 2.7, 2.24, 2.8],
+  [3.24, 3.64, 3.24, 3.8],
   [4, 4, 4, 4],
 ] as const;
 /** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
@@ -64,7 +64,7 @@ const [ARRIVE, LEAVE] = [0.24, 0.14];
 /** The flight home, a hundred million times out, and the dive back: seconds. */
 const [HOME, DIVE] = [2.1, 1.5];
 /** How far the scroll pulls past the last scale before the ring slips out of the hand, journey positions. */
-const RELEASE = 0.3;
+const RELEASE = 0.4;
 /** Fastest the journey may run, scales a second, so a long jump is still a flight. */
 const TOP_SPEED = 3.2;
 /** Seconds light takes across the picture: three and a half billion times longer than across the chip. */
@@ -607,7 +607,7 @@ export class Home {
   private shine(dt: number): void {
     const { beam, u } = this;
     // nobody touched it on the way down: the mesh still has to be lit when you get there
-    if (beam.t < 0 && u > 1.42) this.fire();
+    if (beam.t < 0 && u > 1.24) this.fire();
     if (beam.t > CROSSING && u < 0.4) beam.t = -1;
     if (beam.t >= 0 && beam.t < 60) beam.t += dt;
     if (calm.matches && beam.t >= 0) beam.t = 9;
@@ -791,8 +791,8 @@ export class Home {
             : u > from && u < to && bound < 0;
         return [inside, !inside];
       }
-      const [wide, after] = WINDOWS[i] ?? [0, 0];
-      const before = this.view.phone ? Math.min(wide, UPRIGHT_BEFORE) : wide;
+      const upright = this.view.phone && i < LAST - 1;
+      const [before, after] = (upright ? UPRIGHT : WINDOWS[i]) ?? [0, 0];
       const outside = Math.max(i - before - u, u - i - after);
       // on a long flight only the place it goes to speaks, and the form pushes the last words out
       const barred =
@@ -893,7 +893,9 @@ export class Home {
           `translate(${left.toFixed(1)}px, ${Math.max(view.phone ? 72 : 0, y - stem - h).toFixed(1)}px)`,
         );
         this.put(tag, '--stem', `${stem}px`);
-        this.put(tag, 'opacity', this.named.toFixed(3));
+        // upright a name can only stand on the glass
+        const off = view.phone && y > shot.eye.y + shot.eye.r;
+        this.put(tag, 'opacity', off ? '0' : this.named.toFixed(3));
       });
     } else for (const tag of this.tags) this.put(tag, 'opacity', '0');
 

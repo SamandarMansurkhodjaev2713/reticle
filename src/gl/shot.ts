@@ -177,7 +177,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     // upright, the glass comes further down between two scales, where there is only one line to say
     const lower =
       view.phone && (i === 0 || i === 3)
-        ? view.height * LOWER * smooth(0.2, 0.4, f) * (1 - smooth(0.66, 0.86, f))
+        ? view.height * LOWER * smooth(0.2, 0.36, f) * (1 - smooth(0.72, 0.86, f))
         : 0;
     eye = {
       x: k('x'),

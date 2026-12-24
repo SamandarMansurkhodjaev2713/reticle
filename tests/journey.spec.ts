@@ -111,12 +111,27 @@ test('the table on the screen gives the numbers beside it', async ({ page }) => 
 test('an input is dragged along its waveguide', async ({ page }) => {
   await page.goto(`${HOME}#mesh`);
   await ready(page);
-  const slider = page.locator('#mesh [data-input=b]');
-  await expect(slider).toBeInViewport();
-  await page.waitForTimeout(600);
-  const box = await slider.boundingBox();
-  if (!box) throw new Error('no slider');
-  await page.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2);
+  await page.waitForTimeout(1200);
+  const slider = page.getByLabel('Input a');
+  await expect(slider).toBeVisible();
+  // the strip leans with the picture, so ask the slider itself where its two ends are
+  const [from, to] = await slider.evaluate((e: HTMLInputElement) => {
+    const at = (share: number): [number, number] => {
+      const m = new DOMMatrix(getComputedStyle(e).transform);
+      const box = e.getBoundingClientRect();
+      const lean = Math.atan2(m.b, m.a);
+      const reach = (share - 0.5) * (e.offsetWidth - 34);
+      return [
+        box.x + box.width / 2 + Math.cos(lean) * reach,
+        box.y + box.height / 2 + Math.sin(lean) * reach,
+      ];
+    };
+    return [at((Number(e.value) + 1) / 2), at(0.1)] as const;
+  });
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move(...to, { steps: 8 });
+  await page.mouse.up();
   await expect.poll(async () => Number(await slider.inputValue())).toBeLessThan(-0.5);
 });
 
@@ -176,12 +191,16 @@ test('the ring turns the scale under the hand, and lets go into the flight home'
   };
   await turn(16);
   await expect(page).toHaveURL(/#chip$/);
+  // it is still settling on the scale it stopped close to
+  await page.waitForTimeout(1100);
   await page.evaluate(() => {
     const top = document.querySelector('#crystal')?.getBoundingClientRect().top ?? 0;
     window.scrollBy({ top: top + window.innerHeight * 0.27, behavior: 'instant' });
   });
   await expect(page).toHaveURL(/#crystal$/);
   await expect(page.locator('#crystal .words')).toHaveClass(/on/);
+  // words come a moment before the glass has stopped
+  await page.waitForTimeout(1200);
   await turn(16);
   await expect(page).toHaveURL(/#kit$/, { timeout: 4000 });
   await expect(page.locator('#kit .words')).toHaveClass(/on/, { timeout: 4000 });
@@ -212,7 +231,7 @@ test('words are never left half faded, and one line is said between scales', asy
       const top = (tops[next] ?? 0) + (-1.35 + (u % 1) * 1.5) * window.innerHeight;
       window.scrollTo({ top, behavior: 'instant' });
     }, stop);
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1300);
     const shown = await page
       .locator('.words, .pass')
       .evaluateAll((all) => all.map((e) => Number(getComputedStyle(e).getPropertyValue('--show'))));
@@ -274,8 +293,8 @@ test('the menu can change its mind half way', async ({ page }) => {
   await expect(opener).toHaveAttribute('aria-expanded', 'true');
   await expect(menu.locator('[aria-current=true]')).toBeFocused();
   await page.waitForTimeout(480);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  // both before the menu has had time to close, however slow the machine
+  await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Escape')]);
   await page.waitForTimeout(900);
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
