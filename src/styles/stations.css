@@ -245,9 +245,7 @@
 }
 .live #crystal .pass,
 .live #kit .pass {
-  top: calc(var(--bar) + 18px);
-  max-width: 12em;
-  translate: none;
+  max-width: 8.6em;
 }
 
 .live #wafer .words {
@@ -468,29 +466,29 @@
 .live #waveguide .per {
   margin-top: 5.5svh;
 }
+/* one column beside the glass, narrower than the way to its rim, see `whole` in layouts.ts */
 .live #crystal .words {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 20em);
-  align-content: start;
-  align-items: start;
-  gap: 14px 40px;
-  padding-top: calc(var(--bar) + 10px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: min(20px, 2.4svh);
+  width: calc(31vw + 12px);
+  padding-right: 0;
+  padding-bottom: 20px;
 }
 .live #crystal .words > * {
   margin: 0;
 }
 .live #crystal h2 {
-  font-size: min(3.7vw, 7svh);
+  font-size: min(3.9vw, 7.6svh);
   max-width: 7.2em;
 }
 .live #crystal .lead {
-  grid-column: 1;
-  max-width: 13em;
+  max-width: 16em;
 }
 .live #crystal .note {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  padding-top: 6px;
+  max-width: 21em;
 }
 
 .live #kit .words {
@@ -858,9 +856,6 @@
   }
   .live #waveguide .huge {
     font-size: 27svh;
-  }
-  .live #crystal h2 {
-    max-width: none;
   }
   .live #mesh .outs li {
     padding-block: 2px;

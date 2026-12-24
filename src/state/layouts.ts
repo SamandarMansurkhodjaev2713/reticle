@@ -28,6 +28,20 @@ export const round = (x: number, y: number, r: number): Layout => ({
 /** Upright, how much lower the glass comes between two scales, as a share of the height. */
 export const LOWER = 0.1;
 
+/**
+ * The atoms get the largest whole glass that fits between the header and the foot of the window, so the
+ * scale bar and the ring are on screen in any browser. The camera points a little to the left of its middle:
+ * seen at this angle, that puts the wall between crystal and glass in the middle of the picture.
+ */
+function whole(w: number, h: number, bar: number): Layout {
+  const outer = Math.min((h - bar - 20) / 2, w * 0.3);
+  const r = outer / 1.135;
+  const x = Math.max(w * 0.61, Math.min(w - outer - 16, outer + w * 0.34));
+  const y = bar + 6 + (h - bar - 20) / 2;
+  const sr = r * 1.12;
+  return { x, y, r, sx: x - sr * 0.26, sy: y, sr };
+}
+
 /** Every scale gets its own staging: the eyepiece moves and changes size with the argument. */
 export function layouts({ width: w, height: h, phone }: View): readonly Layout[] {
   if (phone) {
@@ -68,14 +82,7 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       round(w * 0.045 + r * 1.14, h * 0.57, r),
       { x: w / 2, y: h * 0.55, r, sx: w * 0.49, sy: h * 0.565, sr: Math.min(h * 0.6, w * 0.27) },
       { x: w * 0.79, y: h * 0.57, r, sx: w * 0.8, sy: h * 0.5, sr: r * 1.7 },
-      {
-        x: w * 0.52,
-        y: h * 0.45 + w * 0.6 * 1.135,
-        r: w * 0.6,
-        sx: w * 0.52,
-        sy: h * 0.78,
-        sr: h * 0.42,
-      },
+      whole(w, h, 56),
       { ...round(w * 0.77, h * 0.55, 24), sr: h * 0.74 },
     ];
   }
@@ -95,14 +102,7 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       sr: Math.min(h * 0.5, w * 0.27),
     },
     { x: w * 0.655, y: h * 0.565, r: r4, sx: w * 0.675, sy: h * 0.5, sr: low * 0.68 },
-    {
-      x: w * 0.54,
-      y: h * 0.33 + w * 0.62 * 1.135,
-      r: w * 0.62,
-      sx: w * 0.56,
-      sy: h * 0.68,
-      sr: h * 0.46,
-    },
+    whole(w, h, h <= 620 ? 62 : 76),
     { ...round(w * 0.67, h * 0.45, 40), sr: low * 0.86 },
   ];
 }

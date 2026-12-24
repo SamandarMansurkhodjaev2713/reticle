@@ -880,7 +880,7 @@ export class Home {
     // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
     const aside = smooth(0.3, 1, shot.eye.open);
     const low = Math.min(shot.eye.y + shot.eye.r * 0.7, view.height - 62);
-    const bx = view.phone ? view.width * 0.8 : mix(shot.eye.sx, view.width * 0.63, aside);
+    const bx = view.phone ? view.width * 0.8 : mix(shot.eye.x, view.width * 0.63, aside);
     const by = view.phone ? shot.eye.y + shot.eye.r - 78 : mix(low, view.height * 0.73, aside);
     this.put(this.barLine, 'width', `${(length * perMetre).toFixed(1)}px`);
     this.put(
