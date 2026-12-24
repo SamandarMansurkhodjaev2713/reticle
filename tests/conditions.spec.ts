@@ -41,6 +41,46 @@ const violations = async (page: Page) =>
 
 test.beforeEach(({ page, browserName }) => honest(page, browserName));
 
+test('every number stands on the ring under its own mark', async ({ page }) => {
+  // the first screen is laid out before the script comes, so this needs no graphics card
+  await page.route('**/assets/*.js', (route) => route.abort());
+  for (const [width, height] of [
+    [390, 844],
+    [360, 740],
+    [768, 1024],
+    [1440, 780],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('./ru/');
+    await page.evaluate(() => document.fonts.ready);
+    const off = await page.evaluate(() => {
+      const ring = document.querySelector('.eye .ring')?.getBoundingClientRect() ?? new DOMRect();
+      const [cx, cy] = [ring.x + ring.width / 2, ring.y + ring.height / 2];
+      const turn = document.querySelector<SVGElement>('.eye .turn')?.style.transform ?? '';
+      const spin = parseFloat(turn.replace('rotate(', ''));
+      return [...document.querySelectorAll<SVGTextElement>('.eye .turn text')]
+        .map((text) => ({ text, box: text.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0)
+        .map(({ text, box }) => {
+          const [x, y] = [box.x + box.width / 2 - cx, box.y + box.height / 2 - cy];
+          const own = parseFloat(
+            (text.parentElement?.getAttribute('transform') ?? '').replace('rotate(', ''),
+          );
+          const angle = (Math.atan2(x, -y) * 180) / Math.PI - own - spin;
+          return [
+            Math.hypot(x, y) - (215.5 / 454) * ring.width,
+            ((((angle + 180) % 360) + 360) % 360) - 180,
+          ];
+        });
+    });
+    expect(off.length).toBe(12);
+    for (const [far = 99, aside = 99] of off) {
+      expect(Math.abs(far), `${width}: off the ring`).toBeLessThan(3);
+      expect(Math.abs(aside), `${width}: off its mark`).toBeLessThan(2);
+    }
+  }
+});
+
 test('no sideways scroll at any size, in either language', async ({ page, isMobile }) => {
   test.skip(isMobile, 'sizes are set by hand');
   test.setTimeout(120_000);

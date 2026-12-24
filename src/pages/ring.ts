@@ -31,7 +31,15 @@ export function scale(decade = DECADE): string {
     }
     ticks += `M${point(e * decade, RADIUS + 1.5)}L${point(e * decade, RADIUS + 6)}`;
     const stop = STATIONS.some((s) => s.power === e);
-    numbers += `<g transform="rotate(${e * decade}) translate(0 ${-(RADIUS + 11.5)})"><text${stop ? ' class="stop"' : ''}>${sup(e)}</text></g>`;
+    const digits = (way: string, turn = ''): string =>
+      `<text class="${way}${stop ? ' stop' : ''}"${turn}>${sup(e)}</text>`;
+    // Where the scale is read at the lower rim, the numbers stand the other way up. They are turned in the
+    // drawing and not by a style: browsers do not agree on the middle of a line of text.
+    const both =
+      decade === DECADE
+        ? digits('up') + digits('low', ' transform="rotate(180 0 -4)"')
+        : digits('up');
+    numbers += `<g transform="rotate(${e * decade}) translate(0 ${-(RADIUS + 11.5)})">${both}</g>`;
   }
   const box = `viewBox="${-outer} ${-outer} ${outer * 2} ${outer * 2}"`;
   // two pictures, so the numbers can turn as a layer without being drawn again

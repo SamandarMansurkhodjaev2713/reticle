@@ -140,7 +140,7 @@ html:not(.early, .placed) .poster {
   opacity: 0;
   transition: opacity 0.16s;
 }
-.offer:not(.turned) .ring .way {
+.offer:not(.turned) .eye .ring .way {
   opacity: 1;
   transition-duration: 0.4s;
   animation: way 0.7s 0.4s ease-in-out infinite alternate;
@@ -151,7 +151,7 @@ html:not(.early, .placed) .poster {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .offer:not(.turned) .ring .way {
+  .offer:not(.turned) .eye .ring .way {
     animation: none;
   }
 }
@@ -164,6 +164,10 @@ html:not(.early, .placed) .poster {
     sans-serif;
   font-stretch: var(--wide);
   text-anchor: middle;
+}
+
+.ring .low {
+  display: none;
 }
 .ring .stop {
   fill: var(--yellow);
@@ -342,12 +346,13 @@ html:not(.early, .placed) .poster {
     top: 66px;
     bottom: 46svh;
   }
-  /* here the scale is read at the lower rim, so its numbers stand the other way up */
-  .eye .ring text {
+  /* here the scale is read at the lower rim, see `low` in ring.ts */
+  .eye .ring .up {
+    display: none;
+  }
+  .eye .ring .low {
+    display: inline;
     font-size: 11.5px;
-    transform: rotate(180deg);
-    transform-box: fill-box;
-    transform-origin: center;
   }
   .reach b {
     font-size: 17vw;
