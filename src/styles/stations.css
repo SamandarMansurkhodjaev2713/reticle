@@ -176,19 +176,19 @@
   scroll-margin-top: calc(-27svh - var(--bar) - 20px);
 }
 .live #wafer {
-  height: 205svh;
+  height: 160svh;
 }
 .live #chip {
-  height: 235svh;
+  height: 205svh;
 }
 .live #mesh {
-  height: 215svh;
+  height: 185svh;
 }
 .live #waveguide {
-  height: 230svh;
+  height: 205svh;
 }
 .live #crystal {
-  height: 150svh;
+  height: 130svh;
 }
 .live #kit {
   height: 145svh;
@@ -375,7 +375,7 @@
   right: var(--side);
   top: 0;
   display: grid;
-  grid-template-columns: 24px 146px 66px 88px;
+  grid-template-columns: 24px 146px 66px 112px;
   gap: 12px;
   margin: 0;
   padding: 4px 12px 5px;
@@ -531,7 +531,7 @@
     display: inline;
   }
   .live #wafer {
-    height: 190svh;
+    height: 155svh;
   }
   .live .words {
     top: var(--under);
@@ -646,18 +646,23 @@
     transform-origin: 0 50%;
     touch-action: none;
   }
+  .live #mesh .in {
+    opacity: min(var(--show, 0), var(--held, 1));
+  }
+  .live #mesh .loose .in input {
+    pointer-events: none;
+  }
   .live #mesh .in .name {
     position: absolute;
     left: 0;
     top: 0;
     margin: 0;
-    /* the two strips may run closer than two labels are wide */
-    transform: translate(var(--name)) translate(-68%, -50%);
+    transform: translate(var(--name)) translate(-50%, -50%);
+    /* room for a minus, so a label keeps its width while the finger moves */
+    min-width: 86px;
+    text-align: center;
     font-size: 18px;
     white-space: nowrap;
-  }
-  .live #mesh .in-b .name {
-    transform: translate(var(--name)) translate(-32%, -50%);
   }
   .live #mesh .in .what {
     position: absolute;
@@ -733,18 +738,21 @@
   .live #mesh .note {
     display: none;
   }
+  .live #waveguide .words {
+    padding-top: 1.6svh;
+  }
   .live #waveguide h2 {
-    font-size: min(7.6vw, 5svh);
+    font-size: min(7.6vw, 4.7svh);
   }
   .live #waveguide .huge {
     order: 1;
-    margin: 2px 0 0 -0.04em;
-    font-size: min(27vw, 14svh);
+    margin: 2.2svh 0 0 -0.04em;
+    font-size: min(24vw, 12.2svh);
   }
   .live #waveguide .per {
     order: 2;
     /* the comma hangs a fifth of the figure below the line */
-    margin-top: calc(min(27vw, 14svh) * 0.13);
+    margin-top: calc(min(24vw, 12.2svh) * 0.13);
   }
   /* the picture carries both dimensions, so the paragraph about them stays in the document */
   .live #waveguide .lead {
@@ -778,6 +786,9 @@
   .live #mesh {
     height: 195svh;
   }
+  .live #waveguide {
+    height: 190svh;
+  }
   .live #kit {
     height: 135svh;
   }
@@ -793,6 +804,20 @@
 @media (max-width: 759px) and (max-height: 700px) {
   .live #mesh .lead {
     display: none;
+  }
+  .live #waveguide .words {
+    padding-top: 0.6svh;
+  }
+  .live #waveguide .huge {
+    margin-top: 1svh;
+    font-size: 8.4svh;
+  }
+  .live #waveguide .note {
+    margin-top: 3px;
+    font-size: 14.5px;
+  }
+  .live #waveguide .per {
+    margin-top: 2.6svh;
   }
   .live #wafer .tilt:not([hidden]) {
     display: none;

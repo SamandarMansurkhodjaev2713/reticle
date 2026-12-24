@@ -18,11 +18,15 @@ import {
   WebGLRenderTarget,
 } from 'three';
 import { BENCH_FRAGMENT, COMPOSITE_FRAGMENT, COMPOSITE_VERTEX, FOCUS_FRAGMENT } from './composite';
+import { smooth } from '../motion/curves';
 import type { KitLevel } from './levels/kit';
 import type { EyeLayout, Lens, Level, Pose, Shot } from './types';
 
 /** Half the eyepiece over the distance to the target: a 28 degree lens. */
 const TAN = 0.25;
+
+/** From this speed on the streaks are drawn small, in the focus pass, and hide that the scene is too. */
+const STREAKS = 0.08;
 
 /** A lens setting that packs alpha to 1 everywhere, for the kit drawn straight onto the page. */
 const OPAQUE: Lens = { focus: -1e4, aperture: 1 };
@@ -103,6 +107,8 @@ export class Engine {
         uFit: { value: this.fit },
         uTurn: { value: 0 },
         uBlur: { value: 20 },
+        uRush: { value: 0 },
+        uAxis: { value: new Vector2() },
       },
     });
     this.composite = new RawShaderMaterial({
@@ -316,7 +322,9 @@ export class Engine {
     // a small eyepiece gets the whole target to itself, so it is sharper than the full screen
     const [w, h] = [Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
     const full = Math.min(this.ratio, size.x / w, size.y / h);
-    const ratio = passes > 1 ? full : full * this.effort;
+    const flying = shot.rush > STREAKS;
+    const hidden = 1 - 0.3 * smooth(STREAKS, STREAKS * 2, shot.rush);
+    const ratio = passes > 1 ? full : full * this.effort * hidden;
     const blur = soft * ratio;
     const area = this.rect;
     const u = composite.uniforms;
@@ -332,7 +340,9 @@ export class Engine {
     set('uExpose', shot.exposure);
     set('uFlash', shot.flash);
     set('uShare', 1 / passes);
-    set('uRush', shot.rush);
+    set('uRush', flying ? 0 : shot.rush);
+    set('uRush', flying ? shot.rush : 0, this.focus.uniforms);
+    this.focus.uniforms['uAxis']?.value.set((eye.sx - x0) * ratio, (css.y - eye.sy - y0) * ratio);
     u['uAxis']?.value.set(eye.sx * this.ratio, (css.y - eye.sy) * this.ratio);
     u['uLamp']?.value.copy(shot.lamp);
     u['uCircle']?.value.set(

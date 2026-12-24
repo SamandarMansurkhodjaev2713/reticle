@@ -8,7 +8,9 @@
 
 **The ring.** One power of ten is 21° of the barrel, and it turns under the hand one to one. A flick keeps going for 0.22 s of its speed and settles on a scale if it stops within 0.42 of a decade from one. It moves the scroll, so there is still one position on the page.
 
-**The way out, 2.1 s.** Past the atoms the scroll or the hand only winds the ring: the picture gives 0.11 of a decade and the words say so. Then the ring slips and `u` runs from 4 to 5 by the clock. Speed in decades is constant after 0.3 s, five and a half a second, and falls to nothing over the last 0.9 s, while the board comes into the frame. The camera keeps its bearing within 50° instead of walking its path back. The shutter stays open for 1/120 s, so at this speed the picture draws short streaks towards the axis: fourteen samples of the same frame. Scrolling back dives again in 1.5 s.
+**The way out, 2.1 s.** Past the atoms the scroll or the hand only winds the ring: the picture gives 0.17 of a decade and the words say so. Then the ring slips and `u` runs from 4 to 5 by the clock. Speed in decades is constant after 0.3 s, five and a half a second, and falls to nothing over the last 0.9 s, while the board comes into the frame. The camera keeps its bearing within 50° instead of walking its path back. The shutter stays open for 1/120 s, so at this speed the picture draws streaks towards the axis. They are drawn in the focus pass, on a picture 30% smaller, in place of depth of field; in the slower dive a streak takes one sample for every two pixels of its length, twelve at most.
+
+**The way back in, 1.2 s, or 0.8 s on the way further up.** The glass does not open. It is put on the board, the board outside it fades, and the dive happens inside the ring. The same number counts down.
 
 **Light let in, 1.15 s.** A front runs from the laser to the detectors: dark ahead, lit behind, brightest at the edge. All 64 channels carry it past. The detectors answer for 0.45 s, on the mesh the four plates flash, and then the text says how long it took for real: 23 mm at a group index of 4.2 is 0.3 ns.
 

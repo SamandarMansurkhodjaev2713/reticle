@@ -8,11 +8,14 @@ void main(){ gl_Position=vec4(position.xy,0.0,1.0); }`;
  * Depth of field. The blur gathers along a golden-angle spiral; a sample only counts if its own
  * circle of confusion reaches this pixel, so sharp edges do not bleed into the blur.
  * There is no bloom here: if something looks bright, a level computed it that bright.
+ *
+ * On the flight home the whole pass draws streaks instead. At that speed nobody sees depth of field,
+ * and here a streak costs a third of what it does on the full-size page.
  */
 export const FOCUS_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uEye;
-uniform vec2 uSize,uFit; uniform float uBlur,uTurn;
+uniform vec2 uSize,uFit,uAxis; uniform float uBlur,uTurn,uRush;
 out vec4 o;
 ${RELEASE}
 // the picture fills only a corner of the target; past its edge lie leftovers of older frames
@@ -21,6 +24,12 @@ float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583
 
 void main(){
   vec2 at=gl_FragCoord.xy;
+  if(uRush>0.0){
+    vec3 streak=vec3(0.0); float j=grain(at);
+    for(int i=0;i<14;i++) streak+=eye(uAxis+(at-uAxis)*(1.0+uRush*((float(i)+j)/14.0-0.5))).rgb;
+    o=vec4(streak/14.0,0.0);
+    return;
+  }
   vec4 c=eye(at);
   float own=(c.a*2.0-1.0)*uBlur;
   vec3 sum=c.rgb; float total=1.0, spread=abs(own)/uBlur;
@@ -71,13 +80,15 @@ vec4 soft(vec2 at){ return texture(uSoft,clamp(at,vec2(0.5),uFit-0.5)/uSize); }
 
 vec3 picture(vec2 at){
   // The shutter is open for half a frame. When the scale runs, that is long enough to draw streaks.
-  if(uRush>0.006){
-    vec3 sum=vec3(0.0); float j=grain(at);
-    for(int i=0;i<14;i++){
-      float k=1.0+uRush*((float(i)+j)/14.0-0.5);
+  // A sample every two pixels is enough, and near the axis there is no streak to draw at all.
+  float streak=uRush*distance(at,uAxis);
+  if(streak>1.5){
+    float n=clamp(ceil(streak*0.5),2.0,12.0), j=grain(at); vec3 sum=vec3(0.0);
+    for(float i=0.0;i<n;i++){
+      float k=1.0+uRush*((i+j)/n-0.5);
       sum+=soft((uAxis+(at-uAxis)*k)*uMap.xy+uMap.zw).rgb;
     }
-    return sum/14.0;
+    return sum/n;
   }
   at=at*uMap.xy+uMap.zw;
   vec4 c=soft(at);

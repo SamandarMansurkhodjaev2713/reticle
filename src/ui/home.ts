@@ -61,12 +61,12 @@ const SLACK = 0.03;
 /** Seconds a line of text takes to come into focus, and to leave. Time, not scroll: it never hangs half way. */
 const [ARRIVE, LEAVE] = [0.24, 0.14];
 
-/** The flight home, a hundred million times out, and the dive back: seconds. */
-const [HOME, DIVE] = [2.1, 1.5];
+/** The flight home, a hundred million times out, the dive back, and the same on the way further up: seconds. */
+const [HOME, DIVE, REWIND] = [2.1, 1.2, 0.8];
 /** How far the scroll pulls past the last scale before the ring slips out of the hand, journey positions. */
 const RELEASE = 0.4;
 /** Fastest the journey may run, scales a second, so a long jump is still a flight. */
-const TOP_SPEED = 3.2;
+const TOP_SPEED = 4.5;
 /** Seconds light takes across the picture: three and a half billion times longer than across the chip. */
 const CROSSING = 1.15;
 
@@ -80,6 +80,8 @@ interface Sizes {
   readonly table: number;
   readonly columns: readonly number[];
   readonly floor: number;
+  /** Width of the label an input carries. */
+  readonly label: number;
 }
 
 interface Eye {
@@ -147,6 +149,10 @@ export class Home {
   private eye: Eye = { x: 0, y: 0, r: 1 };
   /** The ring has slipped: the journey between the atoms and the table runs by the clock, not by the scroll. */
   private released = false;
+  /** Whether the glass opens for the flight, 1, or stays on for the dive back, 0. */
+  private wide = 1;
+  /** Where the journey is heading. */
+  private goal = 0;
   /** The ring pressed against its stop, 0 to 1, by the scroll or by the hand. */
   private strain = 0;
   private pull = 0;
@@ -403,6 +409,7 @@ export class Home {
       table: table ? table.offsetTop + table.offsetHeight : 0,
       columns: table ? $$('li', table).map((c) => c.offsetLeft + c.offsetWidth / 2) : [],
       floor: (layouts(this.view)[2]?.y ?? 0) + (layouts(this.view)[2]?.r ?? 0),
+      label: Math.max(0, ...$$('.in .name', mesh).map((n) => n.offsetWidth)),
     };
     return this.sizes;
   }
@@ -488,6 +495,7 @@ export class Home {
     this.before = now;
     const target = this.where();
     const goal = calm.matches ? Math.round(target) : this.steer(target);
+    this.goal = goal;
     const { turn, pointer, aim } = this;
     const sway = calm.matches || !this.view.phone ? 0 : 0.12;
     const moving =
@@ -560,8 +568,10 @@ export class Home {
     this.strain = approach(this.strain, wound, dt, this.released ? 0.03 : 0.1);
     if (this.strain < 0.003 && !wound) this.strain = 0;
     const flying = this.released ? this.u >= LAST - 1.01 : this.u > LAST - 1;
+    if (this.released) this.wide = this.u < LAST - 0.94 ? 1 : approach(this.wide, 1, dt, 0.1);
+    else this.wide = this.u > LAST - 0.02 ? 0 : approach(this.wide, 0, dt, 0.1);
     if (flying) {
-      const step = this.released ? dt / HOME : -dt / DIVE;
+      const step = this.released ? dt / HOME : -dt / (target < LAST - 1.3 ? REWIND : DIVE);
       const next = this.u + step;
       if (this.released && this.u < LAST && next >= LAST) sound.click(0.3);
       this.u = clamp(next, LAST - 1, LAST);
@@ -590,6 +600,7 @@ export class Home {
     this.expose();
     this.released = true;
     this.strain = 0;
+    this.wide = 1;
     this.lastZ = NaN;
     this.u = near;
     this.bound = LAST;
@@ -674,7 +685,7 @@ export class Home {
     const index = INDEX[view.phone ? 'phone' : 'desk'];
     const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
     // pressed against its stop the ring gives a little, and the picture with it
-    const dolly = intro.dolly - this.strain * 0.11;
+    const dolly = intro.dolly - this.strain * 0.17;
     const z = scaleAt(u) + dolly;
     const spin = at - z * DECADE;
     const beyond = clamp((window.scrollY - (this.lastTop - this.approach)) / this.approach);
@@ -696,6 +707,7 @@ export class Home {
           time: this.clock,
           pointer: [this.pointer.x + intro.lamp, this.pointer.y],
           dolly,
+          wide: this.wide,
           rush: Math.min(rush, 0.22) || 0,
           dim: this.dimmed(),
           beam: this.fronts(),
@@ -778,7 +790,7 @@ export class Home {
   }
 
   private focusWords(past: number, dt: number): void {
-    const { u, bound, words, passes } = this;
+    const { u, bound, words, passes, goal } = this;
     this.fading = false;
     const lines = [...words, ...passes];
     const wanted = lines.map((_, i): readonly [boolean, boolean] => {
@@ -788,7 +800,7 @@ export class Home {
         const inside =
           i === lines.length - 1
             ? this.strain > 0.12 && !this.released
-            : u > from && u < to && bound < 0;
+            : u > from && u < to && goal > from && goal < to && bound < 0;
         return [inside, !inside];
       }
       const upright = this.view.phone && i < LAST - 1;
@@ -799,7 +811,9 @@ export class Home {
         (bound >= 0 && bound !== i) ||
         (i === LAST && past > 0.12) ||
         (i === LAST - 1 && this.strain > 0.06);
-      return [outside <= 0 && !barred, outside > SLACK || barred];
+      // nothing is said about a place the journey only rushes through
+      const stays = goal > i - before - 0.12 && goal < i + after + 0.12;
+      return [outside <= 0 && !barred && stays, outside > SLACK || barred];
     });
     lines.forEach((line, i) => {
       const [near, far] = wanted[i] ?? [false, true];
@@ -935,7 +949,7 @@ export class Home {
   }
 
   /** Upright, the table is wider than the block, so a thin line takes every column to its own rail. */
-  private leads(mesh: HTMLElement, shot: Shot, { table: top, columns, floor }: Sizes): void {
+  private leads(mesh: HTMLElement, shot: Shot, { table: top, columns, floor, label }: Sizes): void {
     const { scene, view } = this;
     if (!scene || !top) return;
     const reach = Math.min(40, view.height * 0.045);
@@ -950,11 +964,21 @@ export class Home {
     const { enter: ends } = scene.rails(shot);
     const names = scene.crossing(shot, floor - 66, -1);
     const starts = scene.crossing(shot, floor - 92, -1);
+    // the handles belong to the scale they were made for: once the picture grows, they let go of it
+    const held = 1 - smooth(0.05, 0.12, Math.abs(this.u - 2));
+    this.put(mesh, '--held', held.toFixed(3));
+    mesh.classList.toggle('loose', held < 0.5);
+    // on a narrow screen the strips run closer than two labels are wide, so the labels step aside
+    const apart = Math.max(0, label + 10 - ((names[1]?.x ?? 0) - (names[0]?.x ?? 0))) / 2;
     this.inputs.forEach((input, i) => {
       const [name, from, to] = [names[i], starts[i], ends[i]];
       if (!name || !from || !to) return;
       const [dx, dy] = [to.x - from.x, to.y - from.y];
-      this.put(input, '--name', `${name.x.toFixed(1)}px, ${name.y.toFixed(1)}px`);
+      this.put(
+        input,
+        '--name',
+        `${(name.x + (i ? apart : -apart)).toFixed(1)}px, ${name.y.toFixed(1)}px`,
+      );
       this.put(input, '--from', `${from.x.toFixed(1)}px, ${from.y.toFixed(1)}px`);
       this.put(input, '--lean', `${Math.atan2(dy, dx).toFixed(4)}rad`);
       this.put(input, '--long', `${Math.hypot(dx, dy).toFixed(1)}px`);
@@ -964,8 +988,9 @@ export class Home {
   /** On the way out one number says what is happening: how much of the world fits in the window. */
   private count({ eye, frame }: Shot): void {
     const { u, view } = this;
-    const out = u > LAST - 1 + 0.04 && u < LAST - 0.12;
-    this.reach?.classList.toggle('on', out && this.released);
+    // on the way back it clears the place before the words about the atoms come
+    const out = u > LAST - 1 + (this.released ? 0.04 : 0.3) && u < LAST - 0.12;
+    this.reach?.classList.toggle('on', out);
     if (!out) return;
     const metres = (view.width / (2 * eye.sr)) * 4 * 10 ** frame.z;
     const round10 = 10 ** Math.round(Math.log10(metres));

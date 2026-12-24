@@ -77,6 +77,8 @@ export interface Moment {
   readonly pointer: Vector2;
   /** Intro and section changes shift focus: 0 is sharp. */
   readonly defocus: number;
+  /** On the way home the glass opens to the whole window: 1. On the way back it stays a glass: 0. */
+  readonly wide: number;
   /** Extra powers of ten for the intro, which starts close and pulls back. */
   readonly dolly: number;
   readonly spin: number;
@@ -137,29 +139,35 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
   if (returning) {
     // Let go: the glass opens past the edges of the window, and everything seen so far leaves through
     // it in one move. The last frame of the flight and the kit on the page are the same picture.
-    const lifted = view.phone ? m.past * view.height : 0;
+    // upright the form comes up from below; the board waits for it, so no empty page opens between them
+    const lifted = view.phone ? 0.88 * m.past ** 1.5 * view.height : 0;
     const t = smooth(0.02, 0.9, f);
     const [sx, sy] = [
       mix(home.sx, Math.max(view.width * 0.72, 670 + view.height * 0.22), near),
       mix(home.sy, view.height * 0.66, near) - lifted,
     ];
+    // Going back, the glass is put on the board again and the whole dive happens inside it.
+    const put = view.phone ? 0 : (1 - m.wide) * smooth(0.35, 0.95, f);
+    const cover =
+      view.height < 480 ? view.height * 0.42 : Math.min(view.height, view.width * 0.62) * 0.47;
     eye = {
-      x: from.x,
-      y: from.y - lifted,
-      r: from.r,
+      x: mix(from.x, home.x, put),
+      y: mix(from.y, view.height * 0.54, put) - lifted,
+      r: mix(from.r, cover, put),
       sx: mix(from.sx, sx, t),
       sy: mix(from.sy, sy, t),
       sr: 10 ** mix(Math.log10(from.sr), Math.log10(home.sr), t),
-      open: smooth(0.05, 0.2, f),
+      open: smooth(0.05, 0.2, f) * m.wide,
     };
-    barrel = 1 - smooth(0.93, 1, f);
-    if (f > 0.9) {
+    const off = mix(0.8, 0.93, m.wide);
+    barrel = 1 - smooth(off, 1, f);
+    if (f > off - 0.03) {
       bench = {
-        pose: benchPose,
+        pose: f > 0.9 ? benchPose : pose,
         z: mix(z, PORTS.z, near),
         lit: m.lit,
-        fade: 1,
-        eye: { ...home, sx, sy, open: 0 },
+        fade: mix(smooth(off - 0.03, off + 0.1, f), 1, m.wide),
+        eye: { ...home, sx: eye.sx, sy: eye.sy, sr: eye.sr, open: 0 },
       };
     }
   } else {
@@ -192,8 +200,10 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
 
   // Focus leads the camera: halfway between stations it already sits on the deeper layer.
   const travel = Math.sin(Math.PI * clamp(f));
-  const depth = returning ? 1 - smooth(0.5, 0.86, f) : 1;
-  const strength = [2.1, 1.9, 1.5, 2.2, 4.6, 0.4];
+  // and at full speed depth of field gives way to streaks
+  const depth = (returning ? 1 - smooth(0.5, 0.86, f) : 1) * (1 - smooth(0.045, 0.08, m.rush));
+  // a phone shows the lattice in a third of the size, where the same blur would eat whole atoms
+  const strength = [2.1, 1.9, 1.5, 2.2, view.phone ? 2.3 : 4.6, 0.4];
   const lens: Lens = {
     focus: 1 - m.defocus * 0.34 + travel * 0.035,
     aperture: mix(strength[i] ?? 2, strength[i + 1] ?? 2, f) * depth + Math.abs(m.defocus) * 2,

@@ -55,7 +55,7 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       lens(short ? 0.58 : 0.61, 0.66, 0.53),
       lens(short ? 0.58 : 0.64, 0.92, 0.5),
       { x: w / 2, y: rim - r, r, sx: w / 2, sy: 165 + unit * 1.16, sr: unit * 2 },
-      lens(short ? 0.58 : 0.63, 0.7, 0.48, 0.56),
+      lens(short ? 0.565 : 0.63, 0.7, 0.48, 0.56),
       lens(short ? 0.64 : 0.67, 0.66, 0.5),
       { ...round(w * 0.5, h * 0.36, 24), sr: Math.min(w * 1.42, h * 0.64) },
     ];
