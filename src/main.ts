@@ -1,3 +1,4 @@
+import { gsap } from 'gsap';
 import { $, $$ } from './ui/dom';
 import { request } from './ui/form';
 import { Home } from './ui/home';
@@ -5,6 +6,10 @@ import { language } from './ui/language';
 import { menu } from './ui/menu';
 import { product } from './ui/product';
 import { exposure, soundButtons } from './ui/sound';
+
+// After a stall of the machine an animation goes on a tenth of a second further, not a thirtieth: a menu
+// that closes in a third of a second has to close on a slow computer too.
+gsap.ticker.lagSmoothing(300, 100);
 
 const root = document.documentElement;
 soundButtons();

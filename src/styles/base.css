@@ -200,7 +200,7 @@ sub {
 
 /* A fine line and a heavy one, as on a mask: the heavy one is drawn along the fine one. */
 .link,
-.pages a:not([aria-current]) {
+.pages a {
   background:
     linear-gradient(currentColor, currentColor) 0 calc(50% + 0.82em) / 100% 2px no-repeat,
     linear-gradient(currentColor, currentColor) 0 calc(50% + 0.82em) / calc(var(--over) * 100%) 5px
@@ -400,7 +400,7 @@ html:not([data-page='home']) .top {
   gap: 28px;
   margin-right: auto;
 }
-.pages a {
+.pages > * {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -536,6 +536,10 @@ html:not(.js) .hear {
   padding: 30px var(--side) calc(34px + env(safe-area-inset-bottom));
   font-size: 18px;
 }
+/* on a wide screen it is part of the form, and stays out of the picture until the form is in it */
+.live .foot {
+  opacity: calc(var(--show, 0) * 50);
+}
 .foot p:last-child {
   max-width: 30em;
 }
@@ -580,7 +584,14 @@ html:not(.js) .hear {
   /* there is room for the language, not for the document */
   @media (min-width: 380px) {
     .top {
-      gap: 9px;
+      gap: 0;
+    }
+    .lang {
+      padding: 0 6px;
+      background-origin: content-box;
+    }
+    .top .mark {
+      margin-left: 7px;
     }
     .dial {
       gap: 6px;
@@ -592,7 +603,7 @@ html:not(.js) .hear {
       display: flex;
       margin: 0;
     }
-    .pages a:not(.lang) {
+    .pages :not(.lang) {
       display: none;
     }
   }
@@ -629,8 +640,22 @@ html:not(.js) .hear {
     width: 26px;
   }
   .hear {
+    min-width: 44px;
     min-height: 44px;
-    margin-right: 3px;
+    justify-content: center;
+  }
+  .hear::before {
+    display: none;
+  }
+  .live .foot {
+    opacity: 1;
+    background: var(--yellow);
+  }
+  .top {
+    transition: translate 0.24s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .filling .top:not(:focus-within) {
+    translate: 0 calc(-100% - 6px);
   }
   .meter {
     height: 22px;

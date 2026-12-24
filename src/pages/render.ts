@@ -1,6 +1,7 @@
 import type { Content } from '../content/en';
 import { MATRIX } from '../state/optics';
 import { STATIONS } from '../state/journey';
+import { firstGlass } from '../state/layouts';
 import { MENU_DECADE, scale, sup } from './ring';
 
 export type Page = 'home' | 'document' | 'kit' | 'lost';
@@ -46,7 +47,7 @@ function header(c: Context): string {
   return `<header class="top">
 <a class="skip" href="${kitLink(c)}">${t.skip}</a>
 <a class="word" href="${home}" aria-label="${t.nav.home}">Reticle</a>
-<nav class="pages" aria-label="${t.nav.pages}"><a href="${FILES.document}"${page === 'document' ? ' aria-current="page"' : ''}>${t.nav.document}</a>${swap}</nav>
+<nav class="pages" aria-label="${t.nav.pages}">${page === 'document' ? `<b aria-current="page">${t.nav.document}</b>` : `<a href="${FILES.document}">${t.nav.document}</a>`}${swap}</nav>
 <button type="button" class="hear" data-sound aria-pressed="false"><span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="name">${t.nav.sound}</span></button>
 <button type="button" class="dial" aria-haspopup="dialog" aria-expanded="false" data-menu><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="9"/><path d="M0 -12V-6"/></svg><b data-power>${sup(page === 'home' ? -1 : 0)}</b><span>${t.nav.scales}</span></button>
 ${mark(kitLink(c), either(t.nav.request, t.nav.requested), either(t.nav.requestShort, t.nav.requestedShort))}
@@ -96,12 +97,16 @@ ${field('use', f.use, '<textarea id="use" name="use" rows="3" aria-describedby="
 </div>`;
 }
 
+/** Puts the glass and the words beside it in their places while the page is still being read. */
+const early = (): string =>
+  `<script>(function(){var e=document.documentElement;if(!e.classList.contains('live')||location.hash||(history.state&&history.state.spot))return;var g=(${firstGlass.toString()})(e.clientWidth,innerHeight),p=document.querySelector('.poster');p.style.transform='translate('+g[0]+'px,'+g[1]+'px) scale('+g[2]/100+')';p.firstChild.style.transform='translate(0px,'+(g[3]-g[1])/g[2]*100+'px) scale('+g[4]/g[2]+')';e.style.setProperty('--col-1',g[0]-g[2]*1.135-26+'px');e.style.setProperty('--under',g[1]+g[2]*1.135+(e.clientWidth<600?6:18)+'px');e.classList.add('early')})()</script>`;
+
 function home(c: Context): string {
   const { t } = c;
   const pass = (text: string): string => `<p class="pass">${text}</p>`;
   const station = (i: number, body: string, picture: string): string =>
     `<section class="station" id="${STATIONS[i]?.id ?? ''}" data-station="${i}">${picture}<div class="words">${body}</div></section>`;
-  return `<div class="eye" aria-hidden="true"><canvas></canvas><div class="poster"></div>${scale()}<div class="cross"></div><div class="bar"><i></i><span></span></div></div>
+  return `<div class="eye" aria-hidden="true"><canvas></canvas><div class="poster"><img src="${c.root}stills/wafer.webp" alt="" width="200" height="200" decoding="async"></div>${scale()}<div class="cross"></div><div class="bar"><i></i><span></span></div></div>${early()}
 <div class="hand" aria-hidden="true"></div>
 <div class="tags" aria-hidden="true">${t.chip.tags.map((s) => `<span>${s}</span>`).join('')}</div>
 <div class="dims" aria-hidden="true"><svg><path/></svg><span>${t.waveguide.wide}</span><span>${t.waveguide.high}</span></div>
@@ -191,7 +196,12 @@ ${boot(c)}
 <link rel="icon" href="${ICON}">
 <link vite-ignore rel="alternate" hreflang="en" href="${t.lang === 'ru' ? '../' : './'}${file}"><link vite-ignore rel="alternate" hreflang="ru" href="${t.lang === 'ru' ? './' : 'ru/'}${file}">
 <link rel="preload" href="${root}fonts/${t.lang === 'ru' ? 'dela-c' : 'mona'}.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${root}src/styles/main.css">
+${
+  page === 'home'
+    ? `<link rel="preload" href="${root}stills/wafer.webp" as="image" type="image/webp" fetchpriority="high">
+`
+    : ''
+}<link rel="stylesheet" href="${root}src/styles/main.css">
 <script type="module" src="${root}src/main.ts"></script>`;
   return html
     .replace('<html>', `<html lang="${t.lang}" data-page="${page}">`)

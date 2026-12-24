@@ -33,7 +33,7 @@ export const en = {
     mine: 'The die in the frame is yours: {lab}.',
     lamp: 'You are holding the lamp. Move it, and the wafer changes colour with the angle.',
     lampTouch: 'Slide a finger across the wafer: you are holding the lamp.',
-    tilt: 'Tilt the phone instead',
+    tilt: 'Move the lamp by tilting',
     alt: 'A 300 mm silicon wafer lit from the side, its chips splitting the light into colours',
   },
   chip: {
@@ -50,8 +50,8 @@ export const en = {
   mesh: {
     pass: '64 inputs. 4096 multiplications in one pass of light.',
     title: 'How does light compute?',
-    lead: 'The mesh holds a table of numbers. Light multiplies the table by your two inputs.',
-    leadShort: 'Light multiplies a table by your a and b.',
+    lead: 'The mesh holds a table of numbers. Drag a and b, and light multiplies it by them.',
+    leadShort: 'Drag a and b. Light does the rest.',
     a: 'Input a',
     b: 'Input b',
     cancel: 'Cancel output 1',
@@ -90,7 +90,7 @@ export const en = {
     pass: 'That is as deep as it goes. Let go of the ring.',
     inFrame: 'In view',
     title: 'Put one on your bench.',
-    lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days.',
+    lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days. Turn the board to look around it.',
     turn: 'Turn the kit',
     method: 'Read the method first',
     alt: 'The dev kit: a black board with the chip in a socket and eight yellow fibres',

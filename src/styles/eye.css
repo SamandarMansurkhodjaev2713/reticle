@@ -53,13 +53,38 @@
   height: 200px;
   margin: -100px;
   border-radius: 50%;
-  background: #130b03;
+  overflow: hidden;
+  background: radial-gradient(#8c6710, #4b3407 70%, #1d1303);
   box-shadow: 0 0 0 13.5px var(--black);
+}
+html:not(.early, .placed) .poster {
+  visibility: hidden;
+}
+/* A photograph stands in the glass until the scene comes, a little out of focus, because the lens is not set yet.
+   Whoever has to wait longer gets it sharp. */
+.poster img {
+  display: block;
+  width: 200px;
+  height: 200px;
+  -webkit-mask: radial-gradient(closest-side, #000 86%, #0000);
+  mask: radial-gradient(closest-side, #000 86%, #0000);
+}
+.live:not(.ready) .poster img {
+  filter: blur(0.6px) brightness(0.86);
+  animation: sharpen 0.7s 1.4s ease-out forwards;
+}
+@keyframes sharpen {
+  to {
+    filter: none;
+  }
 }
 /* the canvas comes up under it, and only then does it go: at no moment can you see through both */
 .ready .poster {
   opacity: 0;
-  transition: opacity 0s 0.13s;
+  visibility: hidden;
+  transition:
+    opacity 0.34s 0.1s,
+    visibility 0s 0.44s;
 }
 .ring {
   position: absolute;
@@ -102,6 +127,33 @@
 .ring .index path {
   fill: var(--yellow);
   stroke: none;
+}
+/* two arrows say that the ring turns, and leave when the scale has been changed once */
+.ring .index .way {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 2.4;
+  stroke-linecap: square;
+}
+/* only while the ring stands still on its first number: in motion they would lie across the scale */
+.ring .way {
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.offer:not(.turned) .ring .way {
+  opacity: 1;
+  transition-duration: 0.4s;
+  animation: way 0.7s 0.4s ease-in-out infinite alternate;
+}
+@keyframes way {
+  to {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .offer:not(.turned) .ring .way {
+    animation: none;
+  }
 }
 .ring text {
   fill: #c9c4b8;
@@ -168,6 +220,7 @@
   margin: -100px;
   border-radius: 50%;
   touch-action: pan-y;
+  cursor: zoom-in;
 }
 .live .turntable {
   display: block;

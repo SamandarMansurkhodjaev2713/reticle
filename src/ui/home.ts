@@ -15,8 +15,8 @@ import {
   spotAt,
   STATIONS,
 } from '../state/journey';
-import { INDEX, layouts, LOWER, type View, viewNow } from '../state/layouts';
-import { visit } from '../state/store';
+import { INDEX, type Layout, layouts, LOWER, type View, viewNow } from '../state/layouts';
+import { kept, visit } from '../state/store';
 import { $, $$, calm, onLanguage, russian } from './dom';
 import { PROGRESS, REQUEST } from './form';
 import { menu } from './menu';
@@ -29,8 +29,19 @@ const UNITS = [
   [1e-9, 'nm', 'нм'],
 ] as const;
 /** Milliseconds between frames that mean the picture costs too much, and how long to watch before acting. */
-const SLOW = 19.5;
+const SLOW = 18;
 const WATCH = 2000;
+/** A frame that takes this long with the picture at its coarsest means photographs: at the start, and on the way. */
+const [HOPELESS, CRAWL] = [40, 110];
+/** The long opening is for a scene that is there at once, milliseconds since the page was asked for. */
+const PATIENCE = 2600;
+/** After this long without a scene the page stays with photographs for good, milliseconds. */
+const [NO_FILE, NO_SCENE] = [10_000, 25_000];
+/** Seconds of rest on the first screen after which the ring gives a small turn by itself, and how far. */
+const [INVITES, INVITE, NUDGE] = [[2.4, 10], 2.2, 0.19] as const;
+/** One small turn there and back. */
+const rock = (t: number): number =>
+  t > 0 && t < 1 ? smooth(0, 0.42, t) * (1 - smooth(0.5, 1, t)) : 0;
 /** Pictures added up in one frame: moving, resting while light still travels, and fully at rest. */
 const [MOVING, ALIVE, STILL] = [1, 2, 4];
 /** The intro starts this many powers of ten closer, over one die. */
@@ -41,21 +52,23 @@ const CLOSE = -0.6;
  * Read off the path of the barrel: before that it is still on its way there, after that it leaves.
  */
 const WINDOWS = [
-  [0, 0.17],
-  [0.34, 0.17],
-  [0.12, 0.09],
-  [0.27, 0.13],
-  [0.3, 0.06],
+  [0, 0.19],
+  [0.36, 0.2],
+  [0.44, 0.42],
+  [0.29, 0.21],
+  [0.32, 0.06],
   [0.05, 0],
 ] as const;
+/** What lies on the strips of the mesh: between these two the strips are where a hand can use them. */
+const STRIPS = [0.12, 0.09] as const;
 /** Upright the glass only moves up and down over the words, so theirs is one window for all. */
-const UPRIGHT = [0.17, 0.2] as const;
+const UPRIGHT = [0.18, 0.22] as const;
 /** Lines said between two scales: from, to, and the same upright. */
 const PASSES = [
-  [0.24, 0.38, 0.24, 0.8],
-  [1.22, 1.5, 1.24, 1.8],
-  [2.44, 2.7, 2.24, 2.8],
-  [3.24, 3.64, 3.24, 3.8],
+  [0.2, 0.5, 0.24, 0.81],
+  [1.22, 1.52, 1.24, 1.81],
+  [2.44, 2.7, 2.24, 2.81],
+  [3.24, 3.66, 3.24, 3.81],
   [4, 4, 4, 4],
 ] as const;
 /** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
@@ -95,10 +108,19 @@ interface Eye {
   readonly r: number;
 }
 
+/** Some browsers draw WebGL on the processor and say so only in the name of the card. */
+const drawnByProcessor = (gl: WebGL2RenderingContext): boolean => {
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  return /swiftshader|llvmpipe|softpipe|basic render|software/i.test(name);
+};
+
 /** The dive: reads the scroll, moves the eyepiece, focuses the words. One frame loop, asleep when nothing moves. */
 export class Home {
   private readonly root = document.documentElement;
   private readonly poster = $('.poster');
+  private readonly picture = $<HTMLImageElement>('.poster img');
+  private readonly outputs = $('#mesh .outs');
   private readonly ring = $('.eye .ring');
   private readonly numbers = $<SVGElement>('.eye .turn');
   private readonly index = $<SVGElement>('.eye .index');
@@ -121,6 +143,7 @@ export class Home {
   private readonly inputs = $$('#mesh .in');
   private readonly sections = $$('.station');
   private readonly last = $('.last');
+  private readonly foot = $('.foot');
   private readonly turntable = $('.turntable');
   private readonly power = $('[data-power]');
   private readonly dial = $('.dial');
@@ -162,10 +185,22 @@ export class Home {
   private spot = 0;
   private asked = 0;
   private marked = 0;
+  /** A hand has been on the page since it opened. */
+  private touched = false;
+  private resting = false;
+  private hitch = 0;
+  private crawl = 0;
+  private readyAt = 0;
+  /** Seconds the first screen has been looked at without a turn of the ring. */
+  private waited = 0;
+  private nudge = 0;
+  /** Seconds since somebody asked for the scale they are at. The ring answers with the same small turn. */
+  private rocked: number = INVITE;
   /** Down here the picture is counted out of electrons: 1 while it moves, 0 once it has been counted long enough. */
   private hush = 1;
   /** The ring pressed against its stop, 0 to 1, by the scroll or by the hand. */
   private strain = 0;
+  private wound = 0;
   private pull = 0;
   private pastNow = 0;
   private lastZ = NaN;
@@ -175,6 +210,7 @@ export class Home {
   private readonly reachText = $('.reach b');
   private reachShown = '';
   private readonly aim = { x: 0, y: 0 };
+  private readonly handle = $<SVGElement>('.eye .grab');
   private sway = 0;
   private pointedAt = 0;
   /** One die on the wafer is the visitor's own, 0 to 1. */
@@ -198,13 +234,14 @@ export class Home {
   private travel: gsap.core.Tween | null = null;
 
   start(): void {
+    if (kept.get('turned')) this.root.classList.add('turned');
     this.measure();
     // The address names a scale, which is enough for a link. Whoever comes back wants the exact place.
     history.scrollRestoration = 'manual';
     // It is written on the page's own entry in the history, so a reload and Back both find it.
     const { spot } = (history.state ?? {}) as { spot?: number };
     const named = STATIONS.findIndex((s) => `#${s.id}` === location.hash);
-    if (spot !== undefined) this.hold(spot);
+    if (spot !== undefined) this.restore(spot);
     else if (named >= 0) this.jump(named);
     this.spot = spotAt(window.scrollY, this.view.height, this.bands);
     this.u = this.where();
@@ -212,6 +249,7 @@ export class Home {
     this.u = this.released ? LAST : Math.min(this.u, LAST - 1);
     if (this.u > 1.4) this.beam.t = 9;
     this.place();
+    this.root.classList.add('placed');
     this.listen();
     menu({
       from: () => this.eye,
@@ -241,15 +279,29 @@ export class Home {
       antialias: false,
       depth: false,
       powerPreference: 'high-performance',
+      // drawn by the processor a frame takes seconds and the page stops answering; photographs do not
+      failIfMajorPerformanceCaveat: true,
     });
-    if (!context) {
+    if (!context || drawnByProcessor(context)) {
       this.plain();
       return;
     }
+    let [lost, built, waited] = [false, false, 0];
+    const watch = window.setInterval(() => {
+      // a page in the background is given no time at all
+      if (!document.hidden) waited += 500;
+      if (this.scene || this.flat) window.clearInterval(watch);
+      else if (waited > (built ? NO_SCENE : NO_FILE)) {
+        window.clearInterval(watch);
+        lost = true;
+        this.plain();
+      }
+    }, 500);
     let scene: Scene;
     try {
       const { Scene } = await import('../gl/scene');
       const base = new URL(russian() ? '../' : './', document.baseURI).href;
+      if (this.flat) return;
       scene = new Scene(context, this.view, inputs.get(), base);
     } catch {
       this.plain();
@@ -259,7 +311,7 @@ export class Home {
       this.scene?.setInputs(now, this.u < 2.1 || this.u > 4.4);
       this.wake(300);
     });
-    let lost = false;
+    built = true;
     canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault();
       lost = true;
@@ -269,11 +321,17 @@ export class Home {
     await new Promise(requestAnimationFrame);
     // nothing is drawn until the first scale is ready, so the page itself never waits for a shader
     await scene.prepare(Math.min(4, Math.round(this.u)));
-    if (this.first()) await scene.prepare(1);
+    if (this.first() && !lost) await scene.prepare(1);
     if (lost) return;
     scene.resize(this.view);
     scene.setInputs(inputs.get(), true);
     this.scene = scene;
+    if (!(await this.bearable(scene))) {
+      this.plain();
+      return;
+    }
+    if (lost) return;
+    this.readyAt = performance.now();
     this.introduce();
     this.root.classList.add('ready');
     this.wake(400);
@@ -286,23 +344,64 @@ export class Home {
       });
     for (const i of [1, 2, 3, 4]) {
       await idle();
+      // the page may have gone over to photographs in the meantime, and then there is nothing to prepare
+      if (this.flat) return;
       await scene.prepare(i);
     }
     await idle();
     this.askBench();
   }
 
+  /** Three frames behind the dark glass. The best of them says whether this machine can show the scene at all. */
+  private async bearable(scene: Scene): Promise<boolean> {
+    const best = async (): Promise<number> => {
+      let least = Infinity;
+      for (let i = 0; i < 3 && least > 34; i++) {
+        const start = performance.now();
+        this.place();
+        await scene.finished();
+        least = Math.min(least, performance.now() - start);
+        // a page in the background is given no time, and that says nothing about the machine
+        if (document.hidden) return 0;
+      }
+      return least;
+    };
+    const full = await best();
+    performance.mark('first frames', { detail: Math.round(full) });
+    if (full <= 34) return true;
+    this.effort = this.effortGoal = scene.effort = full > 90 ? 0.35 : 0.6;
+    if (full <= 90) return true;
+    const coarse = await best();
+    performance.mark('coarse frames', { detail: Math.round(coarse) });
+    return coarse < HOPELESS;
+  }
+
   /** No WebGL after all, or the driver gave up: the same story as photographs and plain sections. */
   private plain(): void {
-    const i = Math.max(0, this.station);
+    const { bound } = this;
+    const i = Math.max(0, bound >= 0 ? bound : this.station);
     this.settle();
     cancelAnimationFrame(this.frame);
     this.scene?.dispose();
     this.scene = null;
     this.flat = true;
-    this.root.classList.remove('live', 'ready');
+    this.root.classList.remove('live', 'ready', 'early', 'offer', 'filling');
     if (this.turntable) this.turntable.hidden = true;
-    if (i > 0) this.jump(i);
+    // from here on it is an ordinary page, and the browser knows how to come back to a place on it
+    history.scrollRestoration = 'auto';
+    const { top } = (history.state ?? {}) as { top?: number };
+    if (location.hash === '#request') {
+      this.last?.scrollIntoView({ behavior: 'instant' });
+      return;
+    }
+    // whoever was on the way somewhere still gets there
+    if (bound >= 0) {
+      this.go(bound);
+      return;
+    }
+    if (top !== undefined && !this.touched) window.scrollTo({ top, behavior: 'instant' });
+    else if (i > 0) this.jump(i);
+    this.mark(i > 0 ? `#${STATIONS[i]?.id ?? ''}` : '');
   }
 
   /** The kit is a megabyte and a half and ten powers of ten away, so it loads when the page is quiet. */
@@ -334,14 +433,15 @@ export class Home {
       onComplete: () => (this.opening = null),
     });
     this.opening = opening;
-    if (!this.first()) {
+    // whoever has been reading for a while keeps the picture and is not shown the search from its start
+    if (!this.first() || performance.now() > PATIENCE) {
       opening.fromTo(s, { defocus: 0.8 }, { defocus: 0, duration: 0.42, ease: 'power2.out' });
       return;
     }
     visit.set('seen', '1');
     const r = this.eye.r;
     opening
-      .set(s, { defocus: 1.7, dolly: CLOSE, exposure: 0, lamp: -1.5, cross: 1 })
+      .set(s, { defocus: 1.7, dolly: CLOSE, exposure: 0.3, lamp: -1.5, cross: 1 })
       .set(s, { cx: r * 0.4, cy: -r * 0.28 })
       .to(s, { exposure: 1, duration: 0.5, ease: 'power2.in' }, 0)
       .to(s, { lamp: 0, duration: 1.9, ease: 'power2.inOut' }, 0)
@@ -401,7 +501,9 @@ export class Home {
     }
     // upright, words stand below the rim of the glass, and a line between two scales below both rims
     if (this.view.phone) {
-      const under = all.map((l) => l.y + l.r * 1.135 + 6);
+      // large letters have more air built in above them and need more below the rim
+      const air = this.view.width < 600 ? 6 : 18;
+      const under = all.map((l) => l.y + l.r * 1.135 + air);
       this.words.forEach((w, i) => this.put(w, '--under', `${(under[i] ?? 0).toFixed(1)}px`));
       this.passes.forEach((p, i) =>
         this.put(
@@ -421,9 +523,25 @@ export class Home {
       window.scrollTo({ top, behavior: 'instant' });
   }
 
+  /**
+   * Back to the exact place. Safari goes to the section named in the address on its own, and does it after this
+   * script has run. So the address has no name in it until the page is loaded.
+   */
+  private restore(spot: number): void {
+    const { hash, pathname, search } = location;
+    history.replaceState(history.state, '', pathname + search);
+    this.hold(spot);
+    const named = (): void => {
+      if (!this.touched) this.hold(spot);
+      if (!location.hash) this.mark(hash);
+    };
+    window.addEventListener('load', () => window.setTimeout(named, 60), { once: true });
+  }
+
   /** Notes the place on this entry of the history. */
   private mark(hash = location.hash): void {
-    history.replaceState({ spot: this.spot }, '', hash || undefined);
+    const place = this.flat ? { top: window.scrollY } : { spot: this.spot };
+    history.replaceState(place, '', hash || undefined);
   }
 
   /** Something may have changed size. If a scale moved on the page, the reader moves with it. */
@@ -487,6 +605,7 @@ export class Home {
       // other lines stay silent until the picture has caught up with the scroll
       this.bound = this.flat || calm.matches ? -1 : i;
       this.jump(i);
+      if (this.flat) this.mark(`#${STATIONS[i]?.id ?? ''}`);
       const heading = $('h1, h2', this.sections[i]);
       if (!focus || !heading) return;
       heading.tabIndex = -1;
@@ -497,6 +616,11 @@ export class Home {
       return;
     }
     const from = this.where();
+    // already there: a press is still answered
+    if (Math.abs(from - i) < 0.01 && i < LAST) {
+      this.rocked = 0;
+      this.wake();
+    }
     // the last leg flies by itself, so on the way to the kit the scroll only has to reach the atoms
     const to = i === LAST ? LAST - 1 : i;
     const decades = Math.abs(scaleAt(Math.min(from, LAST - 1)) - scaleAt(to));
@@ -508,7 +632,7 @@ export class Home {
     this.bound = i;
     this.travel = gsap.to(s, {
       u: to,
-      duration: clamp(decades * 0.6, 1.1, 3.4),
+      duration: clamp(decades * 0.4, 0.9, 2.2),
       ease: 'sine.inOut',
       onUpdate: () =>
         window.scrollTo({ top: scrollAt(s.u, this.view.height, this.bands), behavior: 'instant' }),
@@ -547,7 +671,10 @@ export class Home {
     this.goal = goal;
     const { turn, pointer, aim } = this;
     const idle = !calm.matches && now - this.pointedAt > IDLE;
-    const stirred = Math.abs(goal - this.u) > 0.0004 || this.strain > 0.002;
+    // a ring held wound is as still as a ring let go
+    this.wound = this.released ? 0 : Math.max(this.pull, clamp((target - LAST + 1) / RELEASE));
+    const winding = !calm.matches && Math.abs(this.strain - this.wound) > 0.002;
+    const stirred = Math.abs(goal - this.u) > 0.0004 || winding;
     const moving =
       stirred ||
       now < this.awakeUntil ||
@@ -555,6 +682,7 @@ export class Home {
       this.fading ||
       (this.hush > 0.03 && this.u > 2.6 && this.u < LAST - 0.6) ||
       this.pull > 0 ||
+      this.nudge > 0 ||
       (this.beam.t >= 0 && this.beam.t < CROSSING + 1.6) ||
       turn.vx !== 0 ||
       Math.abs(this.lit - this.litGoal) > 0.004 ||
@@ -566,7 +694,8 @@ export class Home {
       if (alive) this.next();
       return;
     }
-    const dt = Math.min(0.05, (now - this.drawn) / 1000);
+    // One late frame is a pause, not a leap. On a machine where every frame is late the clock keeps up.
+    const dt = Math.min(clamp(this.pace * 0.0016, 0.05, 0.2), (now - this.drawn) / 1000);
     this.drawn = now;
     if (!calm.matches) this.clock += dt;
     if (calm.matches) this.released = goal === LAST;
@@ -575,6 +704,7 @@ export class Home {
     this.shine(dt);
     if (Math.abs(goal - this.u) < 0.0004) this.u = goal;
 
+    this.invite(dt);
     this.sway = approach(this.sway, idle ? SWAY : 0, dt, idle ? 1.4 : 0.3);
     const [dx, dy] = [Math.sin(this.clock * 0.62), Math.sin(this.clock * 0.43 + 1)];
     pointer.x = approach(pointer.x, aim.x + dx * this.sway, dt, 0.16);
@@ -601,13 +731,49 @@ export class Home {
       dt,
     );
     this.budget(gap, now, moving);
+    if (this.flat) return;
     if (!moving && this.marked !== this.spot) {
       this.marked = this.spot;
       this.mark();
     }
-    this.rested = !moving;
-    if (moving || alive) this.next();
+    this.rested = !moving && !this.fading;
+    this.calmDown(this.rested);
+    if (!this.rested || alive) this.next();
   };
+
+  /**
+   * Nobody has turned the ring yet, so it turns a little by itself and comes back, and the wafer comes closer
+   * with it. Twice, and never again once the scale has been changed by a scroll, a key or a hand.
+   */
+  private invite(dt: number): void {
+    this.rocked += dt;
+    this.nudge = rock(this.rocked / INVITE);
+    const offer = !!this.scene && !this.opening && this.u < 0.01;
+    this.root.classList.toggle('offer', offer && this.nudge === 0);
+    if (this.root.classList.contains('turned') || !this.scene || this.opening) return;
+    if (window.scrollY > this.view.height * 0.3 || this.u > 0.5) {
+      this.turned();
+      return;
+    }
+    if (calm.matches || this.u > 0.01 || document.querySelector('dialog[open]')) return;
+    this.waited += dt;
+    for (const from of INVITES)
+      this.nudge = Math.max(this.nudge, rock((this.waited - from) / INVITE));
+    if (this.nudge > 0) this.root.classList.remove('offer');
+  }
+
+  /** The hint has done its work. */
+  private turned(): void {
+    this.root.classList.add('turned');
+    kept.set('turned', '1');
+  }
+
+  /** Says on the page that nothing moves by its own will any more: for tests, and for whoever records it. */
+  private calmDown(rest: boolean): void {
+    if (rest === this.resting) return;
+    this.resting = rest;
+    this.root.dataset['rest'] = String(rest);
+  }
 
   /** Where the journey should be for this scroll position. Past the atoms the scroll only winds the ring. */
   private steer(target: number): number {
@@ -623,7 +789,7 @@ export class Home {
   }
 
   private advance(goal: number, target: number, dt: number): void {
-    const wound = this.released ? 0 : Math.max(this.pull, clamp((target - LAST + 1) / RELEASE));
+    const { wound } = this;
     this.strain = approach(this.strain, wound, dt, this.released ? 0.03 : 0.1);
     if (this.strain < 0.003 && !wound) this.strain = 0;
     const flying = this.released ? this.u >= LAST - 1.01 : this.u > LAST - 1;
@@ -722,12 +888,26 @@ export class Home {
    * and it changes at most once in two seconds, sliding. A picture at rest is always complete.
    */
   private budget(gap: number, now: number, moving: boolean): void {
-    if (!moving || !this.scene || gap > 90) return;
-    this.pace += (gap - this.pace) * 0.06;
-    if (now - this.pacedAt < WATCH) return;
-    if (this.pace > SLOW && this.effortGoal > 0.6) {
-      this.ceiling = Math.max(0.6, this.effortGoal * 0.95);
-      this.effortGoal = Math.max(0.6, this.effortGoal * 0.84);
+    // one long gap is a hitch or a rest; two in a row are how fast this machine is
+    const alone = gap > 90 && this.hitch < 60;
+    this.hitch = gap;
+    if (!moving || !this.scene || alone) return;
+    this.pace += (Math.min(gap, 250) - this.pace) * (gap > 90 ? 0.25 : 0.06);
+    // below thirty frames a second nobody misses sharpness, so the picture gives up more of it, and sooner
+    const crawling = this.pace > 33;
+    // the first seconds decide what a stranger's machine can do, so they are watched closer
+    const early = now - this.readyAt < 4000;
+    if (now - this.pacedAt < (crawling || early ? WATCH / 4 : WATCH)) return;
+    const least = crawling ? 0.35 : 0.6;
+    // coarse as it can be and still a slide show, for seconds on end: photographs are kinder
+    this.crawl = this.pace > CRAWL && this.effort < 0.4 ? this.crawl + 1 : 0;
+    if (this.crawl > 8) {
+      this.plain();
+      return;
+    }
+    if (this.pace > SLOW && this.effortGoal > least) {
+      this.ceiling = Math.max(least, this.effortGoal * 0.95);
+      this.effortGoal = Math.max(least, this.effortGoal * (crawling ? 0.7 : 0.84));
       this.pacedAt = now;
     } else if (
       this.pace < SLOW - 2 &&
@@ -745,12 +925,14 @@ export class Home {
     const index = INDEX[view.phone ? 'phone' : 'desk'];
     const at = mix(index[i] ?? 0, index[i + 1] ?? 0, smooth(0.1, 0.9, u - i));
     // pressed against its stop the ring gives a little, and the picture with it
-    const dolly = intro.dolly - this.strain * 0.17;
+    const dolly = intro.dolly - this.strain * 0.17 - this.nudge * NUDGE;
     const z = scaleAt(u) + dolly;
     const spin = at - z * DECADE;
     const beyond = clamp((window.scrollY - (this.lastTop - this.approach)) / this.approach);
     // the form waits until the board has landed
     const asked = u < LAST ? 0 : beyond;
+    // whatever is still on its way in this frame says so below, and nothing is carried over from the last one
+    this.fading = false;
     this.pastNow = calm.matches || !dt ? asked : approach(this.pastNow, asked, dt, 0.09);
     if (Math.abs(this.pastNow - asked) < 0.002) this.pastNow = asked;
     else this.fading = true;
@@ -785,16 +967,48 @@ export class Home {
       );
       this.eye = shot.eye;
     } else {
-      const first = layouts(view)[Math.round(u)];
-      if (first) this.eye = first;
+      this.eye = this.photograph();
     }
     this.barrel(shot, at, spin, still);
-    const settling = this.fading;
     this.focusWords(past, dt);
-    this.fading ||= settling;
     if (shot) this.overlay(shot);
     sound.move(scaleAt(u), u, 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
     this.arrive(Math.round(u));
+  }
+
+  /**
+   * No scene yet: the dive already works, with a photograph from every scale in the glass. The barrel moves
+   * between its places as it always does, and the picture in it changes half way.
+   */
+  private photograph(): Eye {
+    const { u, view, picture } = this;
+    const all = layouts(view);
+    const i = Math.min(LAST - 1, Math.floor(u));
+    const [a, b] = [all[i], all[i + 1]];
+    const near = STATIONS[Math.round(u)];
+    if (!a || !b || !near) return this.eye;
+    const glass = (l: Layout, n: number): number =>
+      n === LAST ? Math.min(view.height, view.width) * 0.3 : l.r;
+    const t = smooth(0.1, 0.9, u - i);
+    const x = mix(a.x, b.x, t);
+    const y = mix(a.y, b.y, t);
+    const r = mix(glass(a, i), glass(b, i + 1), t);
+    if (picture) {
+      const name = `${near.id}.webp`;
+      const src = picture.getAttribute('src') ?? '';
+      if (!src.endsWith(name)) picture.src = src.replace(/[^/]*$/, name);
+    }
+    // the wafer stands exactly where the scene will draw it, and upright so do the others
+    const own = view.phone || u < 0.5;
+    const [dx, dy, size] = own
+      ? [mix(a.sx, b.sx, t) - x, mix(a.sy, b.sy, t) - y, mix(a.sr, b.sr, t) / r]
+      : [0, 0, 1];
+    this.put(
+      picture,
+      'transform',
+      `translate(${((dx / r) * 100).toFixed(2)}px, ${((dy / r) * 100).toFixed(2)}px) scale(${size.toFixed(4)})`,
+    );
+    return { x, y, r };
   }
 
   private barrel(shot: Shot | null, at: number, spin: number, still: boolean): void {
@@ -809,6 +1023,11 @@ export class Home {
       this.ringSize = size;
       this.put(this.ring, 'width', `${size.toFixed(1)}px`);
       this.put(this.ring, 'height', `${size.toFixed(1)}px`);
+      // a finger needs more than a thin ring: what is missing is taken from the page outside, not from the glass
+      const unit = 454 / size;
+      const wide = Math.max(27, 48 * unit);
+      this.put(this.handle, 'stroke-width', wide.toFixed(1));
+      this.put(this.handle, 'r', `${(199 + wide / 2).toFixed(1)}px`);
     }
     this.put(
       this.ring,
@@ -853,7 +1072,6 @@ export class Home {
 
   private focusWords(past: number, dt: number): void {
     const { u, bound, words, passes, goal } = this;
-    this.fading = false;
     const lines = [...words, ...passes];
     const wanted = lines.map((_, i): readonly [boolean, boolean] => {
       if (i >= words.length) {
@@ -861,7 +1079,7 @@ export class Home {
         const [from, to] = this.view.phone ? [c, d] : [a, b];
         const inside =
           i === lines.length - 1
-            ? this.strain > 0.12 && !this.released
+            ? this.strain > 0.07 && !this.released
             : u > from && u < to && goal > from && goal < to && bound < 0;
         return [inside, !inside];
       }
@@ -887,23 +1105,35 @@ export class Home {
         return;
       }
       const between = show > 0 && show < 1;
-      // The lens focuses words, and in the intro the heading together with the wafer.
-      // On the mesh they stand on plates, and plates are exposed by a mask, see stations.css.
-      const hunting = i === 0 ? Math.abs(this.intro.defocus) * (this.view.phone ? 5 : 8) : 0;
-      const soft = i === 2 ? 0 : between ? (1 - show) * (this.view.phone ? 9 : 14) : hunting;
+      // The lens focuses words as they arrive. While the opening looks for focus they stay sharp: that is
+      // exactly when they are being read. On the mesh they stand on plates, exposed by a mask, see stations.css.
+      const soft = i === 2 || !between ? 0 : (1 - show) * (this.view.phone ? 9 : 14);
       line.classList.toggle('on', show > 0.5);
       this.put(line, '--show', show.toFixed(3));
       this.put(line, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
       this.put(line, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
     });
-    // waiting for the place to be free is a reason to draw the next frame too
-    if (wanted.some(([near], i) => near && !this.shown.get(lines[i] ?? this.root)?.on))
-      this.fading = true;
+    // waiting for a line that is on its way out is a reason to draw the next frame too
+    const leaving = lines.some((line) => {
+      const state = this.shown.get(line);
+      return state !== undefined && !state.on && state.now > 0;
+    });
+    if (leaving) this.fading = true;
 
     if (this.form && !this.view.phone) {
       const show = this.reveal(this.form, past > 0.5, past < 0.42, dt);
       this.form.classList.toggle('on', show > 0.5);
       this.put(this.form, '--show', show.toFixed(3));
+      this.put(this.foot, '--show', show.toFixed(3));
+    }
+
+    // on the mesh the heading speaks for the whole picture, and the rest waits for the strips to be in place
+    const strips = this.outputs;
+    if (strips) {
+      const off = this.view.phone ? 0 : Math.max(2 - STRIPS[0] - u, u - 2 - STRIPS[1]);
+      const near = this.reveal(strips, off <= 0 && (bound < 0 || bound === 2), off > SLACK, dt);
+      this.put(words[2], '--near', near.toFixed(3));
+      words[2]?.classList.toggle('near', near > 0);
     }
 
     // names and dimensions belong to a picture that has arrived
@@ -946,7 +1176,11 @@ export class Home {
       view.height - 62,
     );
     const bx = view.phone ? view.width * 0.8 : mix(shot.eye.x, view.width * 0.63, aside);
-    const by = view.phone ? shot.eye.y + shot.eye.r - 78 : mix(low, view.height * 0.73, aside);
+    // upright it hangs over the rim, and the rim is an arc
+    const off = Math.abs(bx - shot.eye.x) + Math.max(36, (length * perMetre) / 2);
+    const by = view.phone
+      ? shot.eye.y + Math.sqrt(Math.max(0, shot.eye.r ** 2 - off ** 2)) - 52
+      : mix(low, view.height * 0.73, aside);
     this.put(this.barLine, 'width', `${(length * perMetre).toFixed(1)}px`);
     this.put(
       this.bar,
@@ -1071,6 +1305,10 @@ export class Home {
     if (i === this.station) return;
     const first = this.station < 0;
     this.station = i;
+    // what a press on the glass does here: lets the light in, goes closer, or from the atoms all the way out
+    if (this.hand)
+      this.hand.style.cursor =
+        i === 1 || i === 2 ? 'pointer' : i === LAST - 1 ? 'zoom-out' : 'zoom-in';
     const station = STATIONS[i];
     if (!station) return;
     if (!first) this.mark(`#${station.id}`);
@@ -1078,6 +1316,7 @@ export class Home {
 
   private listen(): void {
     window.addEventListener('scroll', () => this.wake(), { passive: true });
+    this.clear();
     window.addEventListener('resize', () => {
       this.remeasure();
       this.wake(200);
@@ -1111,7 +1350,14 @@ export class Home {
       () => undefined,
     );
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) {
-      window.addEventListener(type, () => this.settle(), { passive: true, capture: true });
+      window.addEventListener(
+        type,
+        () => {
+          this.touched = true;
+          this.settle();
+        },
+        { passive: true, capture: true },
+      );
     }
     window.addEventListener('pointermove', (event) => {
       if (event.pointerType !== 'mouse') return;
@@ -1160,6 +1406,22 @@ export class Home {
       if (new URL(event.oldURL).hash === '#request') this.hold(this.asked);
       else this.jump(i);
     });
+  }
+
+  /** On a phone the form gets the whole window: the header steps aside on the way down and is back on the way up. */
+  private clear(): void {
+    let from = window.scrollY;
+    window.addEventListener(
+      'scroll',
+      () => {
+        const y = window.scrollY;
+        if (Math.abs(y - from) < 6) return;
+        const inside = !this.flat && this.view.phone && y > this.lastTop;
+        this.root.classList.toggle('filling', inside && y > from);
+        from = y;
+      },
+      { passive: true },
+    );
   }
 
   private keys(): void {
@@ -1226,6 +1488,7 @@ export class Home {
       this.root.classList.remove('held');
       const pulled = this.pull;
       this.pull = 0;
+      this.turned();
       if (event.type === 'pointerup' && pulled > 0.3) {
         this.go(LAST, false);
         return;
@@ -1250,8 +1513,18 @@ export class Home {
 
   /** A tap on the chip or on the mesh lets light in, and so does every button that says so. */
   private touch(): void {
-    this.hand?.addEventListener('click', () => {
-      if (Math.abs(this.u - 1) < 0.35 || Math.abs(this.u - 2) < 0.35) this.fire();
+    let from = { x: 0, y: 0 };
+    this.hand?.addEventListener('pointerdown', (event) => {
+      from = { x: event.clientX, y: event.clientY };
+    });
+    this.hand?.addEventListener('click', (event) => {
+      // whoever was moving the lamp with a pressed button did not mean to press
+      if (Math.hypot(event.clientX - from.x, event.clientY - from.y) > 8) return;
+      const i = Math.round(this.u);
+      if (Math.abs(this.u - i) > 0.35 || this.released) return;
+      // light on the chip and in the mesh; anywhere else a press on the picture goes on to the next scale
+      if (i === 1 || i === 2) this.fire();
+      else this.go(i + 1, false);
     });
     for (const b of $$('[data-beam], [data-cancel], [data-ones]'))
       b.addEventListener('click', () => this.fire());

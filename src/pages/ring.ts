@@ -13,6 +13,10 @@ const point = (degrees: number, r: number): string => {
 export const sup = (power: number): string =>
   `10${power < 0 ? '⁻' : ''}${[...String(Math.abs(power))].map((d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)] ?? '').join('')}`;
 
+/** An arrow beside the mark: this ring turns, and both ways. */
+const way = (side: number): string =>
+  `<g transform="rotate(${side * 10.5}) translate(${side * 1.5} ${-(RADIUS + 17.5)})"><path class="way" d="M${-2.2 * side} -4.4L${2.2 * side} 0L${-2.2 * side} 4.4"/></g>`;
+
 /** The engraved scale. Powers of ten sit DECADE degrees apart, so turning the barrel is the zoom itself. */
 export function scale(decade = DECADE): string {
   const outer = RADIUS * BAND;
@@ -31,5 +35,5 @@ export function scale(decade = DECADE): string {
   }
   const box = `viewBox="${-outer} ${-outer} ${outer * 2} ${outer * 2}"`;
   // two pictures, so the numbers can turn as a layer without being drawn again
-  return `<div class="ring" aria-hidden="true"><svg class="turn" ${box}><path d="${ticks}"/>${numbers}</svg><svg class="index" ${box}><circle class="grab" r="${(RADIUS + outer) / 2}" stroke-width="${outer - RADIUS}"/><path d="M0 ${-RADIUS + 1}L-5 ${-RADIUS + 11}H5Z"/></svg></div>`;
+  return `<div class="ring" aria-hidden="true"><svg class="turn" ${box}><path d="${ticks}"/>${numbers}</svg><svg class="index" ${box}><circle class="grab" r="${(RADIUS + outer) / 2}" stroke-width="${outer - RADIUS}"/><path d="M0 ${-RADIUS + 1}L-5 ${-RADIUS + 11}H5Z"/>${way(-1)}${way(1)}</svg></div>`;
 }

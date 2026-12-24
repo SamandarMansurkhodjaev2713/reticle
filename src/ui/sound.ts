@@ -12,26 +12,36 @@ export const sound = new RoomSound();
  */
 export function soundButtons(): void {
   const buttons = $$<HTMLButtonElement>('[data-sound]');
+  let wanted = false;
   const show = (): void => {
     for (const b of buttons) {
-      b.setAttribute('aria-pressed', String(sound.on));
-      const text = sound.on ? b.dataset['on'] : b.dataset['off'];
+      b.setAttribute('aria-pressed', String(wanted));
+      const text = wanted ? b.dataset['on'] : b.dataset['off'];
       if (text) b.textContent = text;
     }
   };
   for (const b of buttons) {
     b.addEventListener('click', () => {
-      const on = !sound.on;
+      const on = !wanted;
+      wanted = on;
       kept.set('sound', on ? '1' : '0');
-      sound.turn(on).then(
-        () => sound.play((s) => s.turret()),
-        // no sound card: the button goes back to what is true
-        () => void sound.turn(false).finally(show),
-      );
       show();
+      // waking the sound card can hold the page for a third of a second, so the button answers first
+      window.setTimeout(() => {
+        if (on !== wanted || on === sound.on) return;
+        sound.turn(on).then(
+          () => sound.play((s) => s.turret()),
+          // no sound card: the button goes back to what is true
+          () => {
+            wanted = false;
+            sound.turn(false).finally(show);
+          },
+        );
+      }, 40);
     });
   }
   if (kept.get('sound') === '1') {
+    wanted = true;
     sound.remember();
     show();
     const start = (event: Event): void => {

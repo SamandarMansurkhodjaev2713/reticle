@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { honest, withoutCard } from './machine';
 
 const SIZES = [
   [1920, 1080],
@@ -20,10 +21,25 @@ const sideways = (page: Page) =>
       Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) -
       document.documentElement.clientWidth,
   );
+/** With the scene, or with photographs where there is no graphics card. */
+const open = (page: Page) =>
+  expect(page.locator('html.ready, html:not(.live)')).toHaveCount(1, { timeout: 20_000 });
+const ready = async (page: Page): Promise<void> => {
+  await open(page);
+  test.skip((await page.locator('html.ready').count()) === 0, 'no graphics card');
+};
+/** The picture has stopped, wherever the address or the scroll has sent it. */
+const settled = async (page: Page): Promise<void> => {
+  if ((await page.locator('html.ready').count()) === 0) return;
+  await page.waitForTimeout(100);
+  await expect(page.locator('html')).toHaveAttribute('data-rest', 'true', { timeout: 20_000 });
+};
 const violations = async (page: Page) =>
   (await new AxeBuilder({ page }).analyze()).violations.map(
     (v) => `${v.id}: ${v.nodes[0]?.target.join(' ') ?? ''}`,
   );
+
+test.beforeEach(({ page, browserName }) => honest(page, browserName));
 
 test('no sideways scroll at any size, in either language', async ({ page, isMobile }) => {
   test.skip(isMobile, 'sizes are set by hand');
@@ -45,8 +61,8 @@ test('on the mesh nothing covers anything', async ({ page, isMobile }) => {
     // away first: the same address again would not load anything
     await page.goto('ru/kit.html');
     await page.goto('ru/#mesh');
-    await expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
-    await page.waitForTimeout(900);
+    await ready(page);
+    await settled(page);
     const hits = await page.evaluate(() => {
       const parts = '.top, #mesh .head, #mesh .outs li, #mesh .play';
       const boxes = [...document.querySelectorAll(parts)].map((e) => e.getBoundingClientRect());
@@ -66,10 +82,10 @@ for (const path of ['?lang=en', 'ru/']) {
   test(`axe finds nothing on the way down: ${path}`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto(`./${path}`);
-    await expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
+    await open(page);
     for (const stop of STOPS) {
       await page.evaluate((s) => (location.hash = s), stop);
-      await page.waitForTimeout(900);
+      await settled(page);
       expect(await violations(page), stop).toEqual([]);
     }
   });
@@ -103,10 +119,55 @@ test('without WebGL the story is told in photographs', async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test('a scene the processor would have to draw gives way to photographs', async ({ page }) => {
+  await withoutCard(page);
+  await page.goto('./?lang=en');
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  await expect(page.locator('#wafer .still img')).toBeVisible();
+});
+
+test('until the scene comes a photograph stands in the glass, and the way down is open', async ({
+  page,
+}) => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((done) => (release = done));
+  let asked = false;
+  await page.route(/scene-[^/]*\.js/, async (route) => {
+    asked = true;
+    await held;
+    await route.abort();
+  });
+  await page.goto('./?lang=en');
+  const picture = page.locator('.poster img');
+  await expect(page.locator('h1')).toBeInViewport();
+  const plain = page.locator('html:not(.live)');
+  await expect.poll(async () => asked || (await plain.count()) > 0).toBe(true);
+  test.skip(!asked, 'no graphics card: photographs from the start');
+  await expect(picture).toBeInViewport();
+  expect(
+    await picture.evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth)),
+  ).toBeGreaterThan(600);
+  await page.locator('#chip').evaluate((chip) => chip.scrollIntoView({ block: 'center' }));
+  await expect(picture).toHaveAttribute('src', /chip\.webp$/, { timeout: 15_000 });
+  release();
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  await expect(page.locator('#chip .still img')).toBeInViewport();
+});
+
+test('a lost graphics card leaves the reader where he was', async ({ page }) => {
+  await page.goto('./?lang=en#chip');
+  await ready(page);
+  await page.locator('.eye canvas').evaluate((canvas: HTMLCanvasElement) => {
+    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+  });
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  await expect(page.getByRole('heading', { name: 'What’s on it?' })).toBeInViewport();
+});
+
 test('reduced motion replaces the flight with a cut', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('./?lang=en');
-  await expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
+  await ready(page);
   await page.keyboard.press('5');
   await expect(page).toHaveURL(/#crystal$/, { timeout: 1500 });
   await expect(page.locator('#crystal .words')).toHaveCSS('--show', '1.000');
@@ -125,7 +186,7 @@ test('blocked storage breaks nothing', async ({ page }) => {
     }
   });
   await page.goto('./?lang=en');
-  await expect(page.locator('html')).toHaveClass(/ready/, { timeout: 20_000 });
+  await open(page);
   await page.goto('ru/kit.html');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Запросить комплект');
   expect(errors).toEqual([]);

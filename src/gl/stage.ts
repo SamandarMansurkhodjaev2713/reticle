@@ -22,6 +22,8 @@ export class Stage {
   private readonly ready = new Set<number>();
   private bench: KitLevel | null = null;
 
+  private gone = false;
+
   constructor(
     context: WebGL2RenderingContext,
     quality: Quality,
@@ -45,7 +47,7 @@ export class Stage {
    * there costs no frame. Coarse scales stay before fine ones, whatever order they were asked for.
    */
   async prepare(i: number): Promise<void> {
-    if (this.ready.has(i)) return;
+    if (this.gone || this.ready.has(i)) return;
     this.ready.add(i);
     const { engine, light, cut, rich, die } = this;
     const level = await [
@@ -55,7 +57,7 @@ export class Stage {
       () => guide(light, cut),
       async () => crystal(cut, await atoms(rich)),
     ][i]?.();
-    if (!level) return;
+    if (!level || this.gone) return;
     await engine.prepare(level);
     engine.levels.push(level);
     engine.levels.sort((a, b) => b.unit - a.unit);
@@ -69,8 +71,9 @@ export class Stage {
   }
 
   async loadBench(): Promise<void> {
-    if (this.bench) return;
+    if (this.bench || this.gone) return;
     const bench = await kit(this.base, this.rich, await this.die);
+    if (this.gone) return;
     this.bench = bench;
     await this.engine.prepare(bench);
     this.engine.levels.unshift(bench);
@@ -81,7 +84,9 @@ export class Stage {
     this.engine.render(shot, passes);
   }
 
+  /** What is still on its way when the scene is given up is thrown away on arrival, not put on the card. */
   dispose(): void {
+    this.gone = true;
     this.light.dispose();
     this.die.then(
       (texture) => texture.dispose(),

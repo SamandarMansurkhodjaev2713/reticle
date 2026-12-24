@@ -176,7 +176,8 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     }
   } else {
     // the barrel reaches its side early and makes room for what is said there
-    const t = smooth(0.12, [0.7, 0.84, 0.52, 0.74][i] ?? 0.8, f);
+    // from the wafer it leaves later: a line is said beside it first
+    const t = smooth(i === 0 && !view.phone ? 0.34 : 0.12, [0.72, 0.84, 0.52, 0.74][i] ?? 0.8, f);
     const k = (a: keyof Layout): number => mix(from[a], to[a], t);
     // upright the rim of the glass is the handle, so it stays where the thumb is
     const open = view.phone

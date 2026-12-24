@@ -1,5 +1,5 @@
-import { kept } from '../state/store';
-import { $, $$, onLanguage } from './dom';
+import { kept, visit } from '../state/store';
+import { $, $$, calm, onLanguage } from './dom';
 import { sound } from './sound';
 
 interface Errors {
@@ -24,13 +24,15 @@ export const PROGRESS = 'reticle:progress';
 export const REQUEST = 'reticle:request';
 
 /** The answers of an earlier visit. Only this browser has them. */
-function filed(): Partial<Record<Field, string>> | null {
+type Answers = Partial<Record<Field, string>>;
+function read(text: string | null): Answers | null {
   try {
-    return JSON.parse(kept.get('request') ?? '') as Partial<Record<Field, string>>;
+    return JSON.parse(text ?? '') as Answers;
   } catch {
     return null;
   }
 }
+const filed = (): Answers | null => read(kept.get('request'));
 
 /** Every page says whose chip it is; the page with the form also gives the answers back. */
 function remember(): void {
@@ -71,8 +73,20 @@ export function request(): void {
     const ready = FIELDS.filter((f) => RULES[f](value(f))).length;
     document.dispatchEvent(new CustomEvent(PROGRESS, { detail: ready }));
   };
+  const answers = (): string =>
+    JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, value(f)])));
+  const fill = (from: Answers): void => {
+    for (const f of FIELDS) {
+      const box = control(f);
+      if (box) box.value = from[f] ?? '';
+    }
+    // whoever listens starts after this script
+    window.setTimeout(progress, 0);
+  };
   for (const f of FIELDS) {
     control(f)?.addEventListener('input', progress);
+    // half a request survives a look at another page
+    control(f)?.addEventListener('input', () => visit.set('draft', answers()));
     control(f)?.addEventListener('input', () => {
       if (control(f)?.hasAttribute('aria-invalid')) check(f);
     });
@@ -110,16 +124,12 @@ export function request(): void {
   });
 
   const before = filed();
+  const draft = read(visit.get('draft'));
   if (before) {
-    for (const f of FIELDS) {
-      const box = control(f);
-      if (box) box.value = before[f] ?? '';
-    }
+    fill(before);
     address();
     flip(true);
-    // whoever listens starts after this script
-    window.setTimeout(progress, 0);
-  }
+  } else if (draft) fill(draft);
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -142,7 +152,8 @@ export function request(): void {
         failed.focus();
         return;
       }
-      kept.set('request', JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, value(f)]))));
+      kept.set('request', answers());
+      visit.set('draft', '');
       remember();
       address();
       sound.play((s) => s.answer());
@@ -151,6 +162,12 @@ export function request(): void {
       // the answer is shorter than the form, so without this it would land above the window
       done.scrollIntoView({ block: 'start', behavior: 'instant' });
     }, DELAY);
+  });
+  // it opens downwards, and at the end of the page that is below the window
+  const demo = $<HTMLDetailsElement>('details', form);
+  demo?.addEventListener('toggle', () => {
+    if (demo.open)
+      demo.scrollIntoView({ block: 'nearest', behavior: calm.matches ? 'instant' : 'smooth' });
   });
   for (const b of $$('[data-change]')) {
     b.addEventListener('click', () => {
@@ -162,6 +179,7 @@ export function request(): void {
     b.addEventListener('click', () => {
       form.reset();
       kept.set('request', '');
+      visit.set('draft', '');
       remember();
       progress();
       flip(false);

@@ -169,12 +169,41 @@ export class Engine {
     const built = renderer.compileAsync(level.scene, this.camera);
     renderer.setRenderTarget(null);
     await built;
+    if (this.gone) return;
     eyeTarget.viewport.set(0, 0, 4, 4);
     eyeTarget.scissor.set(0, 0, 4, 4);
     eyeTarget.scissorTest = true;
     renderer.setRenderTarget(eyeTarget);
     renderer.render(level.scene, this.camera);
     renderer.setRenderTarget(null);
+  }
+
+  /** The passes after the scene are shaders too. Built here, beside the page, and not inside the first frame. */
+  async warm(): Promise<void> {
+    const { renderer, quad, screen, flat } = this;
+    const passes = [this.focus, this.composite, this.onPage].map((material) => {
+      quad.material = material;
+      renderer.setRenderTarget(material === this.focus ? this.softTarget : null);
+      return renderer.compileAsync(screen, flat);
+    });
+    renderer.setRenderTarget(null);
+    await Promise.all(passes);
+  }
+
+  /** Resolves when the card has drawn what it was given. The page is not held up meanwhile. */
+  async finished(): Promise<void> {
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const start = performance.now();
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    if (!fence) return;
+    while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+      if (performance.now() - start > 3000) break;
+      await new Promise((r) => setTimeout(r, 2));
+    }
+    gl.deleteSync(fence);
+    // some browsers signal at once; a pixel asked back cannot come before the picture is drawn
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   }
 
   resize(width: number, height: number): void {
@@ -415,7 +444,10 @@ export class Engine {
     this.renderer.render(this.screen, this.flat);
   }
 
+  private gone = false;
+
   dispose(): void {
+    this.gone = true;
     this.eyeTarget.dispose();
     this.softTarget.dispose();
     this.focus.dispose();

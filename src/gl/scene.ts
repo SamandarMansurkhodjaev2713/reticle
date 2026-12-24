@@ -20,6 +20,7 @@ interface Point {
 export class Scene {
   private readonly stage: Stage;
   private view: View;
+  private warm: Promise<void> | null = null;
   private readonly small: boolean;
 
   /** `base` is where the site lives, as a full address: the page may change its own while we load. */
@@ -57,8 +58,13 @@ export class Scene {
   }
 
   /** Get scale `i` ready to appear. Resolves once a first draw of it can no longer drop a frame. */
-  prepare(i: number): Promise<void> {
-    return this.stage.prepare(i);
+  async prepare(i: number): Promise<void> {
+    this.warm ??= this.stage.engine.warm();
+    await Promise.all([this.warm, this.stage.prepare(i)]);
+  }
+
+  finished(): Promise<void> {
+    return this.stage.engine.finished();
   }
 
   /** Share of the full resolution a moving frame may use, 0.6 to 1. */

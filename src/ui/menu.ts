@@ -177,7 +177,21 @@ export function menu(hooks: MenuHooks): void {
   for (const type of ['pointerenter', 'pointerdown', 'focus'] as const)
     opener.addEventListener(type, warm);
   opener.addEventListener('click', open);
-  for (const grab of $$<SVGElement>('.eye .grab')) grab.addEventListener('click', open);
+  // a press on the ring opens it out into the menu; a turn of the ring ends in a click too, and must not
+  for (const grab of $$<SVGElement>('.eye .grab')) {
+    let from = { x: 0, y: 0 };
+    let moved = 0;
+    grab.addEventListener('pointerdown', (event) => {
+      from = { x: event.clientX, y: event.clientY };
+      moved = 0;
+    });
+    grab.addEventListener('pointermove', (event) => {
+      moved = Math.max(moved, Math.hypot(event.clientX - from.x, event.clientY - from.y));
+    });
+    grab.addEventListener('click', () => {
+      if (moved < 6) open();
+    });
+  }
   $('[data-close]', dialog)?.addEventListener('click', () => (opening ? close() : run(1)));
   const turn = (event: Event): void => {
     event.preventDefault();

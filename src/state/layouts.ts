@@ -44,13 +44,40 @@ function whole(w: number, h: number, bar: number): Layout {
   return { x, y, r, sx: x - sr * 0.26, sy: y, sr };
 }
 
+/**
+ * The first glass: centre, radius, and where and how large the picture in it is. These lines lean on nothing
+ * outside, because they also run in the page itself, before the script, and put the glass into the first paint.
+ */
+export const firstGlass = (
+  w: number,
+  h: number,
+): readonly [number, number, number, number, number] => {
+  if (w < 760 || (w <= 1000 && h >= w)) {
+    // The glass is wider than the screen and runs off three of its edges.
+    const rim = h * (h <= 700 ? 0.58 : 0.61);
+    const r = Math.min(w * 1.02, h * 0.55);
+    return [w / 2, rim - r, r, 64 + (rim - 64) * 0.53, Math.min(w, (rim - 64) * 0.9) * 0.66];
+  }
+  if (h < 480) return [w * 0.76, h * 0.57, h * 0.36, h * 0.57, h * 0.36];
+  // a laptop window is lower than it looks in a design: the ring shrinks to fit it, the picture inside does not
+  const bar = h <= 620 ? 62 : 76;
+  const sr = Math.min(h, w * 0.62) * 0.445;
+  const r = Math.min(sr, (h - bar - 20) / 2.27);
+  const y = Math.min(Math.max(h * 0.595, bar + 6 + r * 1.135), h - 14 - r * 1.135);
+  return [Math.min(w * 0.735, w - 16 - r * 1.135), y, r, y, sr];
+};
+
 /** Every scale gets its own staging: the eyepiece moves and changes size with the argument. */
 export function layouts({ width: w, height: h, phone }: View): readonly Layout[] {
+  const [fx, fy, fr, fsy, fsr] = firstGlass(w, h);
+  const first: Layout = { x: fx, y: fy, r: fr, sx: fx, sy: fsy, sr: fsr };
   if (phone) {
     // The glass is wider than the screen and runs off three of its edges. Its lower rim is an arc
     // across the page, under the thumb, and the words stand below it.
     const top = 64;
     const short = h <= 700;
+    // on a tablet the barrel is twice as thick, and the words need what it takes
+    const wide = w >= 600;
     const r = Math.min(w * 1.02, h * 0.55);
     const lens = (share: number, sr: number, sy = 0.5, sx = 0.5): Layout => {
       const rim = h * share;
@@ -65,13 +92,13 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       };
     };
     // on the mesh the strips run from the inputs above the rim to four plates under the header
-    const rim = h * (short ? 0.73 : 0.77);
+    const rim = h * (short ? 0.73 : wide ? 0.735 : 0.77);
     const unit = (rim - 205) / 4.96;
     return [
-      lens(short ? 0.58 : 0.61, 0.66, 0.53),
+      first,
       lens(short ? 0.58 : 0.64, 0.92, 0.5),
       { x: w / 2, y: rim - r, r, sx: w / 2, sy: 165 + unit * 1.16, sr: unit * 2 },
-      lens(short ? 0.565 : 0.63, 0.7, 0.48, 0.56),
+      lens(short || wide ? 0.565 : 0.63, 0.7, 0.48, 0.56),
       lens(short ? 0.64 : 0.67, 0.66, 0.5),
       { ...round(w * 0.5, h * 0.36, 24), sr: Math.min(w * 1.42, h * 0.64) },
     ];
@@ -80,7 +107,7 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
     // A phone on its side: the header takes a seventh of the height, so everything sits lower and smaller.
     const r = h * 0.36;
     return [
-      round(w * 0.76, h * 0.57, r),
+      first,
       round(w * 0.045 + r * 1.14, h * 0.57, r),
       { x: w / 2, y: h * 0.55, r, sx: w * 0.49, sy: h * 0.565, sr: Math.min(h * 0.6, w * 0.27) },
       { x: w * 0.79, y: h * 0.57, r, sx: w * 0.8, sy: h * 0.5, sr: r * 1.7 },
@@ -89,7 +116,6 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
     ];
   }
   const low = Math.min(h, w * 0.62);
-  const r1 = low * 0.445;
   const r2 = low * 0.41;
   const r4 = low * 0.4;
   const bar = h <= 620 ? 62 : 76;
@@ -101,7 +127,7 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
     return { ...l, x, r, y, sx: l.sx + x - l.x, sy: l.sy + y - l.y };
   };
   return [
-    fit(round(w * 0.735, h * 0.595, r1)),
+    first,
     fit(round(w * 0.055 + r2 * 1.14, h * 0.565, r2)),
     {
       x: w / 2,
