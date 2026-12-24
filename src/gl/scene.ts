@@ -35,12 +35,12 @@ export class Scene {
       base,
     );
     this.view = view;
-    this.stage.engine.resize(view.width, view.height);
+    this.stage.engine.resize(view.width, view.tall);
   }
 
   resize(view: View): void {
     this.view = view;
-    this.stage.engine.resize(view.width, view.height);
+    this.stage.engine.resize(view.width, view.tall);
   }
 
   setInputs(inputs: Inputs, free: boolean): void {

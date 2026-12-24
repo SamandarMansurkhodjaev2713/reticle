@@ -284,6 +284,119 @@ test('the language changes in place: same scene, same answers, and Back works', 
   expect(await page.evaluate(() => 'sameLoad' in window)).toBe(true);
 });
 
+test('a frame is drawn once, whatever happened on the way', async ({ page }) => {
+  // light that lets itself in used to start a second loop, and from there on every frame cost double
+  await page.addInitScript(() => {
+    const raf = window.requestAnimationFrame.bind(window);
+    const ran = new Map<FrameRequestCallback, number>();
+    const twice = { count: 0 };
+    Object.assign(window, { twice });
+    window.requestAnimationFrame = (run) =>
+      raf((time) => {
+        if (ran.get(run) === time) twice.count++;
+        ran.set(run, time);
+        run(time);
+      });
+  });
+  await page.goto(HOME);
+  await ready(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const to = document.documentElement.scrollHeight - innerHeight;
+        const start = performance.now();
+        const step = (): void => {
+          const share = Math.min(1, (performance.now() - start) / 4000);
+          window.scrollTo({ top: to * share, behavior: 'instant' });
+          if (share < 1) setTimeout(step, 16);
+          else done();
+        };
+        step();
+      }),
+  );
+  await page.keyboard.press('3');
+  await page.waitForTimeout(1500);
+  expect(
+    await page.evaluate(() => (window as unknown as { twice: { count: number } }).twice.count),
+  ).toBe(0);
+});
+
+test('the page belongs to the hand: a turn of the wheel ends a flight where it is', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a wheel');
+  await page.goto(HOME);
+  await ready(page);
+  await page.waitForTimeout(2500);
+  await page.mouse.move(700, 400);
+  await page.keyboard.press('4');
+  await page.waitForTimeout(700);
+  const before = await page.evaluate(() => scrollY);
+  expect(before).toBeGreaterThan(100);
+  await page.mouse.wheel(0, 40);
+  await page.waitForTimeout(900);
+  const after = await page.evaluate(() => scrollY);
+  // the wheel asked for 40 px; one more frame of the flight may have been on its way
+  expect(Math.abs(after - before)).toBeLessThan(140);
+  await expect(page).not.toHaveURL(/#waveguide$/);
+});
+
+test('another width, a reload and Back all return to the same place', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto(HOME);
+  await ready(page);
+  const share = () =>
+    page.evaluate(() => {
+      const chip = document.querySelector('#chip')?.getBoundingClientRect();
+      return chip ? -chip.top / chip.height : NaN;
+    });
+  await page.evaluate(() => {
+    const chip = document.querySelector('#chip')?.getBoundingClientRect();
+    window.scrollTo({
+      top: (chip?.top ?? 0) + scrollY + (chip?.height ?? 0) * 0.5,
+      behavior: 'instant',
+    });
+  });
+  await page.waitForTimeout(1200);
+  const place = await share();
+  expect(place).toBeCloseTo(0.5, 1);
+  if (!isMobile) {
+    const size = page.viewportSize() ?? { width: 1440, height: 900 };
+    await page.setViewportSize({ width: size.width - 240, height: size.height - 90 });
+    await page.waitForTimeout(500);
+    expect(Math.abs((await share()) - place)).toBeLessThan(0.02);
+    await page.setViewportSize(size);
+    await page.waitForTimeout(500);
+    expect(Math.abs((await share()) - place)).toBeLessThan(0.02);
+  }
+  await page.reload();
+  await ready(page);
+  await page.waitForTimeout(600);
+  expect(Math.abs((await share()) - place)).toBeLessThan(0.02);
+  await page.goto('document.html?lang=en');
+  await page.goBack();
+  await ready(page);
+  await page.waitForTimeout(600);
+  expect(Math.abs((await share()) - place)).toBeLessThan(0.02);
+});
+
+test('sound is off until asked for, and the choice is kept', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  const meter = page.locator('.hear');
+  await expect(meter).toHaveAttribute('aria-pressed', 'false');
+  await meter.click();
+  await expect(meter).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await ready(page);
+  await expect(meter).toHaveAttribute('aria-pressed', 'true');
+  await meter.click();
+  await expect(meter).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('the menu can change its mind half way', async ({ page }) => {
   await page.goto(`${HOME}#chip`);
   await ready(page);
@@ -301,6 +414,49 @@ test('the menu can change its mind half way', async ({ page }) => {
   await expect(menu).toBeHidden();
   await expect(opener).toHaveAttribute('aria-expanded', 'false');
   await expect(opener).toBeFocused();
+});
+
+test('a request is remembered after a reload and in the other language', async ({ page }) => {
+  await page.goto('kit.html?lang=en');
+  await fill(page);
+  await page.getByRole('button', { name: 'Send the request' }).click();
+  await answered(page);
+  await page.goto(HOME);
+  await ready(page);
+  await expect(page.locator('[data-mine]')).toHaveText(
+    'The die in the frame is yours: Optics group.',
+  );
+  // nobody offers the kit to someone who has just asked for it
+  const offer = page.getByRole('banner').locator('.mark');
+  await expect(offer).toHaveText(/request/i, { useInnerText: true });
+  await expect(offer).not.toHaveText(/kit/i, { useInnerText: true });
+  await page.goto('ru/kit.html');
+  await expect(page.getByRole('heading', { name: 'Заявка записана.' })).toBeVisible();
+  await expect(page.locator('[data-for]')).toContainText('Ada Reed, Optics group');
+  await page.getByRole('button', { name: 'Начать заново' }).click();
+  await expect(page.getByLabel('Имя')).toHaveValue('');
+  await expect(page.locator('html')).not.toHaveClass(/asked/);
+});
+
+test('a wrong address keeps its look at any depth, in its own language', async ({
+  page,
+  baseURL,
+}) => {
+  await page.route('**/reticle/**', async (route) => {
+    const path = new URL(route.request().url()).pathname.slice('/reticle/'.length);
+    const known = /^(assets|fonts)\/|\.html$/.test(path);
+    const response = await route.fetch({ url: new URL(known ? path : '404.html', baseURL).href });
+    await route.fulfill({ response });
+  });
+  for (const [path, language] of [
+    ['reticle/nope/deeper', 'en'],
+    ['reticle/ru/nope/deeper', 'ru'],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect(page.locator('html')).toHaveCSS('background-color', 'rgb(255, 212, 0)');
+    await expect(page.locator('.dial')).toBeVisible();
+  }
 });
 
 test('404 can be brought into focus', async ({ page }) => {

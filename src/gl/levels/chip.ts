@@ -40,6 +40,12 @@ void main(){
   // two metals: aluminium pads and rails, and the darker copper of the logic
   vec3 metal=mix(vec3(0.62,0.44,0.27),vec3(0.95,0.88,0.74),smoothstep(0.55,0.95,k.r));
   vec3 c=mirror*mix(film(k.g,V.z)*vec3(0.50,0.40,0.46)+0.035,metal,k.r*0.72)*0.80;
+  // The logic is several metals deep, every layer running across the last. The lower one lies in the glass,
+  // so it slides under the upper one as the camera moves, and light catches the edges of what is on top.
+  vec2 deep=p-V.xy/max(V.z,0.25)*0.07;
+  float under=printed(vec2(deep.y,-deep.x)*0.93+vec2(1.7,-0.6)).r*(1.0-k.r)*step(abs(p.x),10.0);
+  c=mix(c,mirror*vec3(0.66,0.37,0.20)*0.55,under*0.55);
+  c*=1.0+clamp(dot(vec2(dFdx(k.r),dFdy(k.r)),vec2(0.7,-0.7)),-0.45,0.9)*smoothstep(0.085,0.03,uPixel*10.0);
   c+=muted(diffraction(V,L,g,1.0))*(0.10+0.75*k.r)*(0.35+0.5*g.z)*uDim*smoothstep(0.012,0.05,uPixel*10.0);
   // 64 rails: laser pitch at the edges, mesh pitch in the middle
   float ax=abs(p.x), pitch=mix(0.062,PITCH,p.x<0.0?smoothstep(4.4,6.9,ax):smoothstep(4.2,8.6,ax));

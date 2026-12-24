@@ -94,6 +94,10 @@ export interface Moment {
   readonly beam: readonly [number, number, number, number];
   /** Light of the room, 0 to 1: it goes out while light crosses the chip. */
   readonly dim: number;
+  /** 1 when one die on the wafer belongs to the visitor. */
+  readonly mine: number;
+  /** 1 while the picture moves and every electron counts, 0 once it has been counted for a while. */
+  readonly hush: number;
   /** How much the picture grows or shrinks while the shutter is open, as a share of itself. */
   readonly rush: number;
 }
@@ -209,7 +213,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     aperture: mix(strength[i] ?? 2, strength[i + 1] ?? 2, f) * depth + Math.abs(m.defocus) * 2,
   };
   return {
-    frame: { time: m.time, z, returning },
+    frame: { time: m.time, z, returning, mine: m.mine },
     pose,
     lens,
     eye,
@@ -219,6 +223,9 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     spin: m.spin,
     rush: m.rush,
     dim: m.dim,
+    // light microscopes end at a micrometre; below it a picture is made of electrons, one by one
+    noise: smooth(-5.6, -7.4, z) * (0.4 + 0.6 * m.hush),
+    scan: Math.floor(m.time * 15) % 256,
     exposure: m.exposure,
     flash: m.flash,
   };

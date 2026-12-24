@@ -19,6 +19,12 @@ export interface Atoms {
   readonly reach: number;
 }
 
+/** Drawn radius of each kind, nm: silicon, silicon in glass, oxygen, phosphorus. */
+export const RADIUS = [0.1, 0.076, 0.056, 0.096] as const;
+
+/** Two neighbours and how far from the middle of each one the bond comes out. */
+type Pair = readonly [Point, Point, number, number];
+
 /** Silicon lattice constant, nm. */
 const A = 0.543;
 /** Where a dopant replaced one atom of the lattice. */
@@ -69,11 +75,7 @@ function silicon(depth: number, wide: number, high: number): Atom[] {
 }
 
 /** Oxide has the same neighbours and no order: a jittered net of silicon with an oxygen between each pair. */
-function oxide(
-  depth: number,
-  wide: number,
-  high: number,
-): { atoms: Atom[]; pairs: [Point, Point][] } {
+function oxide(depth: number, wide: number, high: number): { atoms: Atom[]; pairs: Pair[] } {
   const step = 0.36;
   const next = random(9);
   const net = new Map<string, Point>();
@@ -86,26 +88,26 @@ function oxide(
     for (let j = -8; j <= ny; j++) {
       for (let k = -nz; k <= nz; k++) {
         const p: Point = [
-          i * step + (next() - 0.5) * 0.2 - 0.06,
-          j * step + (next() - 0.5) * 0.2,
-          k * step + (next() - 0.5) * 0.2,
+          i * step + (next() - 0.5) * 0.27 - 0.06,
+          j * step + (next() - 0.5) * 0.27,
+          k * step + (next() - 0.5) * 0.27,
         ];
         if (p[1] > wall(p[0], p[2]) + 0.16 && p[0] < 0.02) net.set(`${i},${j},${k}`, p);
       }
     }
   }
   const atoms: Atom[] = [];
-  const pairs: [Point, Point][] = [];
+  const pairs: Pair[] = [];
   for (const [key, p] of net) {
     atoms.push({ p, kind: 1 });
     const [i = 0, j = 0, k = 0] = key.split(',').map(Number);
     for (const other of [`${i + 1},${j},${k}`, `${i},${j + 1},${k}`, `${i},${j},${k + 1}`]) {
       const q = net.get(other);
       if (!q || next() < 0.33) continue;
-      const shake = (v: number, w: number): number => (v + w) / 2 + (next() - 0.5) * 0.12;
+      const shake = (v: number, w: number): number => (v + w) / 2 + (next() - 0.5) * 0.17;
       const o: Point = [shake(p[0], q[0]), shake(p[1], q[1]), shake(p[2], q[2])];
       atoms.push({ p: o, kind: 2 });
-      pairs.push([p, o], [o, q]);
+      pairs.push([p, o, RADIUS[1], RADIUS[2]], [o, q, RADIUS[2], RADIUS[1]]);
     }
   }
   return { atoms, pairs };
@@ -139,7 +141,7 @@ export function arrange(rich: boolean): Atoms {
   });
 
   // bonds: nearest neighbours sit 0.235 nm apart
-  const pairs: [Point, Point][] = [...glass.pairs];
+  const pairs: Pair[] = [...glass.pairs];
   const grid = new Map<string, Point[]>();
   for (const { p } of near) {
     const [i = 0, j = 0, k = 0] = p.map((v) => Math.floor(v / 0.25));
@@ -147,7 +149,7 @@ export function arrange(rich: boolean): Atoms {
       for (let b = -1; b <= 1; b++) {
         for (let c = -1; c <= 1; c++) {
           for (const q of grid.get(`${i + a},${j + b},${k + c}`) ?? []) {
-            if (distance(p, q) < 0.245) pairs.push([p, q]);
+            if (distance(p, q) < 0.245) pairs.push([p, q, RADIUS[0], RADIUS[0]]);
           }
         }
       }
@@ -158,13 +160,23 @@ export function arrange(rich: boolean): Atoms {
     else grid.set(key, [p]);
   }
   const bonds = new Float32Array(pairs.length * 16);
-  pairs.forEach(([a, b], i) => {
-    const [x, y, z] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const mid: Point = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+  pairs.forEach(([a, b, near, far], i) => {
+    // Atoms are drawn as flat discs, so a bond that began in the middle of one would lie across its face.
+    // It begins on the surface, a little under it.
+    const all = distance(a, b);
+    const [from, to] = [(near * 0.94) / all, 1 - (far * 0.94) / all];
+    const span = Math.max(to - from, 0.02);
+    const at = (from + to) / 2;
+    const [x, y, z] = [(b[0] - a[0]) * span, (b[1] - a[1]) * span, (b[2] - a[2]) * span];
+    const mid: Point = [
+      a[0] + (b[0] - a[0]) * at,
+      a[1] + (b[1] - a[1]) * at,
+      a[2] + (b[2] - a[2]) * at,
+    ];
     // two directions across the bond; which ones does not matter, a bond is round
     const flat = Math.hypot(x, y) || 1e-6;
     const long = Math.hypot(x, y, z);
-    const thick = middle(mid);
+    const thick = to > from ? middle(mid) : 0;
     const side = [(-y / flat) * thick, (x / flat) * thick, 0];
     const other = [
       ((-z * x) / flat / long) * thick,

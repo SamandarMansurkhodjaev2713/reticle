@@ -20,6 +20,8 @@ export interface Frame {
   readonly z: number;
   /** Diving down through the wafer, or climbing out through the packaged chip. */
   readonly returning: boolean;
+  /** 1 once the visitor has asked for a kit: one die on the wafer is theirs. */
+  readonly mine: number;
 }
 
 export interface Level {
@@ -71,6 +73,9 @@ export interface Shot {
   readonly dim: number;
   /** Zoom during one exposure, as a share of the picture. */
   readonly rush: number;
+  /** Electron noise, 0 to 1, and which pass of the beam this is. */
+  readonly noise: number;
+  readonly scan: number;
   /** Lamp brightness, 1 is normal, and the exposure flash on top of it. */
   readonly exposure: number;
   readonly flash: number;

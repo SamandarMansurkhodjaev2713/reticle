@@ -135,6 +135,17 @@ sub {
   align-items: center;
   gap: 12px 30px;
 }
+/* the page remembers a request: what offered the kit now leads to what was sent */
+.filed,
+.asked .fresh {
+  display: none;
+}
+.asked .filed {
+  display: inline;
+}
+.asked p.filed {
+  display: block;
+}
 .skip {
   position: fixed;
   z-index: 60;
@@ -169,18 +180,18 @@ sub {
  * Under a pointer or the keyboard's focus `--over` is 1. A finger does not hover, and iOS would leave
  * the last thing it touched lit, so on glass only the press itself answers. Leaving is quicker than arriving.
  */
-:is(.mark, .link, .dial, .pages a) {
+:is(.mark, .link, .dial, .hear, .pages a) {
   --over: 0;
   --time: 0.14s;
   --curve: ease-in;
 }
-:is(.mark, .link, .dial, .pages a):focus-visible {
+:is(.mark, .link, .dial, .hear, .pages a):focus-visible {
   --over: 1;
   --time: 0.26s;
   --curve: cubic-bezier(0.35, 0, 0.25, 1);
 }
 @media (hover: hover) {
-  :is(.mark, .link, .dial, .pages a):hover {
+  :is(.mark, .link, .dial, .hear, .pages a):hover {
     --over: 1;
     --time: 0.26s;
     --curve: cubic-bezier(0.35, 0, 0.25, 1);
@@ -396,6 +407,81 @@ html:not([data-page='home']) .top {
   font-weight: 650;
   text-decoration: none;
 }
+/*
+ * Sound: a meter with the four outputs on it. Empty frames while it is off; pressed, light fills them
+ * one after another, each as high as its output stands at this moment.
+ */
+.hear {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font:
+    700 19px/1 Mona,
+    Commissioner,
+    Arial,
+    sans-serif;
+  cursor: pointer;
+}
+html:not(.js) .hear {
+  display: none;
+}
+.hear::before {
+  content: '';
+  position: absolute;
+  inset: 0 -8px;
+}
+.meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+.meter i {
+  position: relative;
+  width: 6px;
+  height: calc((0.24 + 0.76 * var(--y, 0.3)) * 100%);
+  border: 1.5px solid currentColor;
+  overflow: hidden;
+}
+.meter i:nth-child(1) {
+  --y: var(--y0);
+}
+.meter i:nth-child(2) {
+  --y: var(--y1);
+  --late: 0.05s;
+}
+.meter i:nth-child(3) {
+  --y: var(--y2);
+  --late: 0.1s;
+}
+.meter i:nth-child(4) {
+  --y: var(--y3);
+  --late: 0.15s;
+}
+.meter i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  transform: scaleY(calc(var(--full, 0) + var(--over) * 0.45));
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) var(--late, 0s);
+}
+.hear[aria-pressed='true'] {
+  --full: 1;
+}
+/* the press fills or empties it at once, in the same frame as the finger */
+.hear:active .meter i::after {
+  transform: scaleY(0.75);
+  transition-duration: 0.05s;
+  transition-delay: 0s;
+}
 .dial {
   display: flex;
   align-items: center;
@@ -462,7 +548,8 @@ html:not([data-page='home']) .top {
   .top {
     gap: 22px;
   }
-  .dial span {
+  .dial span,
+  .hear .name {
     position: absolute;
     width: 1px;
     overflow: hidden;
@@ -493,7 +580,7 @@ html:not([data-page='home']) .top {
   /* there is room for the language, not for the document */
   @media (min-width: 380px) {
     .top {
-      gap: 11px;
+      gap: 9px;
     }
     .dial {
       gap: 6px;
@@ -515,10 +602,10 @@ html:not([data-page='home']) .top {
   }
   .top .mark {
     min-height: 44px;
-    padding: 4px 14px;
+    padding: 4px 12px;
     font-size: 16px;
   }
-  .top .mark span:not(.short) {
+  .top .mark > span:not(.short) {
     position: absolute;
     clip-path: inset(50%);
     width: 1px;
@@ -540,6 +627,19 @@ html:not([data-page='home']) .top {
   }
   .dial svg {
     width: 26px;
+  }
+  .hear {
+    min-height: 44px;
+    margin-right: 3px;
+  }
+  .meter {
+    height: 22px;
+  }
+}
+/* the narrowest phones keep the switch in the menu */
+@media (max-width: 349px) {
+  .hear {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

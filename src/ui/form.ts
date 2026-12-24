@@ -1,4 +1,6 @@
+import { kept } from '../state/store';
 import { $, $$, onLanguage } from './dom';
+import { sound } from './sound';
 
 interface Errors {
   readonly name: string;
@@ -18,9 +20,31 @@ const FIELDS = Object.keys(RULES) as Field[];
 const DELAY = 900;
 /** Tells the kit beside the form how many lines are in order. */
 export const PROGRESS = 'reticle:progress';
+/** A request was made, or taken back. */
+export const REQUEST = 'reticle:request';
+
+/** The answers of an earlier visit. Only this browser has them. */
+function filed(): Partial<Record<Field, string>> | null {
+  try {
+    return JSON.parse(kept.get('request') ?? '') as Partial<Record<Field, string>>;
+  } catch {
+    return null;
+  }
+}
+
+/** Every page says whose chip it is; the page with the form also gives the answers back. */
+function remember(): void {
+  const mine = filed();
+  document.documentElement.classList.toggle('asked', mine !== null);
+  for (const line of $$('[data-mine]'))
+    line.textContent = mine ? (line.dataset['mine'] ?? '').replace('{lab}', mine.lab ?? '') : '';
+  document.dispatchEvent(new Event(REQUEST));
+}
 
 /** Demo form: it checks, pretends to send, can fail on purpose, and keeps every answer. */
 export function request(): void {
+  remember();
+  onLanguage(remember);
   const form = $<HTMLFormElement>('.request form');
   const ask = $('.ask');
   const done = $('.done');
@@ -60,6 +84,7 @@ export function request(): void {
   };
   /** The marks on the button slip out of line: this exposure did not take. */
   const miss = (): void => {
+    sound.play((s) => s.miss());
     button.classList.add('missed');
     window.setTimeout(() => button.classList.remove('missed'), 320);
   };
@@ -84,6 +109,18 @@ export function request(): void {
     if (button.getAttribute('aria-busy') === 'true') busy(true);
   });
 
+  const before = filed();
+  if (before) {
+    for (const f of FIELDS) {
+      const box = control(f);
+      if (box) box.value = before[f] ?? '';
+    }
+    address();
+    flip(true);
+    // whoever listens starts after this script
+    window.setTimeout(progress, 0);
+  }
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (button.getAttribute('aria-busy') === 'true') return;
@@ -105,7 +142,10 @@ export function request(): void {
         failed.focus();
         return;
       }
+      kept.set('request', JSON.stringify(Object.fromEntries(FIELDS.map((f) => [f, value(f)]))));
+      remember();
       address();
+      sound.play((s) => s.answer());
       flip(true);
       done.focus({ preventScroll: true });
       // the answer is shorter than the form, so without this it would land above the window
@@ -121,6 +161,8 @@ export function request(): void {
   for (const b of $$('[data-again]')) {
     b.addEventListener('click', () => {
       form.reset();
+      kept.set('request', '');
+      remember();
       progress();
       flip(false);
       control('name')?.focus();

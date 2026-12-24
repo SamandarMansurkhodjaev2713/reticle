@@ -73,9 +73,16 @@ export const COMPOSITE_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uSoft;
 uniform vec2 uSize,uFit,uPage,uLamp; uniform vec4 uCircle,uMap;
-uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare,uRush; uniform vec2 uAxis;
+uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare,uRush,uNoise,uScan,uCell; uniform vec2 uAxis;
 out vec4 o;
 float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
+float count(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+/** An electron microscope counts electrons. Where few come back the picture is grainy, and no two lines count alike. */
+vec3 counted(vec3 p,vec2 at){
+  vec2 cell=floor(at/uCell)+uScan*vec2(3.7,1.9);
+  float n=count(cell)+count(cell+7.7)-1.0, line=count(vec2(cell.y,3.1))-0.5;
+  return p*max(0.0,1.0+uNoise*(n*0.34+line*0.07)/sqrt(dot(p,vec3(0.3,0.55,0.15))*1.6+0.05));
+}
 vec4 soft(vec2 at){ return texture(uSoft,clamp(at,vec2(0.5),uFit-0.5)/uSize); }
 
 vec3 picture(vec2 at){
@@ -116,7 +123,7 @@ vec3 metal(vec2 d,float r,float R,float ring){
   vec3 L=normalize(vec3(uLamp.x*0.8-0.45,uLamp.y*0.8+0.80,0.62));
   vec2 l=normalize(L.xy);
   // turned metal throws its highlight along the radius that faces the light, and along the opposite one
-  float across=dot(side,l), sheen=pow(1.0-across*across,18.0)*(dot(n,l)>0.0?1.0:0.55);
+  float across=dot(side,l), sheen=pow(clamp(1.0-across*across,0.0,1.0),18.0)*(dot(n,l)>0.0?1.0:0.55);
   float turned=0.5+0.5*sin(r*2.1);
   vec3 c=vec3(0.0100,0.0091,0.0082)*(0.8+0.4*turned)+vec3(0.078,0.051,0.010)*sheen*(0.75+0.5*turned);
 
@@ -165,6 +172,7 @@ void main(){
     if(glass<1.0) c=develop(max(metal(d,r,R,ring),0.0));
     if(glass>0.0){
       vec3 p=picture(at)*uExpose*(1.0+uFlash*5.0)+uFlash*vec3(0.9,0.85,0.7);
+      if(uNoise>0.0) p=counted(p,at);
       // the wall of the barrel shades the rim of the field
       p*=mix(1.0-0.66*smoothstep(0.80,1.0,r/R),1.0,uOpen);
       p=develop(p)+(grain(at+17.0)-0.5)/255.0*1.6;

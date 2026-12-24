@@ -134,6 +134,9 @@ export class Engine {
         uFlash: { value: 0 },
         uShare: { value: 1 },
         uRush: { value: 0 },
+        uNoise: { value: 0 },
+        uScan: { value: 0 },
+        uCell: { value: 1 },
         uAxis: { value: new Vector2() },
       },
     });
@@ -341,6 +344,9 @@ export class Engine {
     set('uFlash', shot.flash);
     set('uShare', 1 / passes);
     set('uRush', flying ? 0 : shot.rush);
+    set('uNoise', shot.noise);
+    set('uScan', shot.scan);
+    set('uCell', Math.max(1, Math.round(this.ratio)));
     set('uRush', flying ? shot.rush : 0, this.focus.uniforms);
     this.focus.uniforms['uAxis']?.value.set((eye.sx - x0) * ratio, (css.y - eye.sy - y0) * ratio);
     u['uAxis']?.value.set(eye.sx * this.ratio, (css.y - eye.sy) * this.ratio);

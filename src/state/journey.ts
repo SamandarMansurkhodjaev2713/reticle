@@ -96,3 +96,34 @@ export function journeyForScale(z: number): number {
   }
   return (lo + hi) / 2;
 }
+
+/**
+ * Where the reader is, without a single pixel in it: two steps for every scale, its rest and the way on.
+ * After a resize, a reload or another language the page is put back to the same spot. Past the last
+ * scale it counts screens.
+ */
+export function spotAt(y: number, view: number, bands: readonly Band[]): number {
+  let from = 0;
+  for (let i = 0; i < LAST; i++) {
+    const [leave, arrive] = [scrollAt(i, view, bands), edge(i, view, bands)];
+    if (y < leave) return 2 * i + clamp((y - from) / Math.max(1, leave - from));
+    if (y < arrive) return 2 * i + 1 + (y - leave) / Math.max(1, arrive - leave);
+    from = arrive;
+  }
+  return 2 * LAST + (y - from) / view;
+}
+
+/** Inverse of spotAt. */
+export function scrollForSpot(spot: number, view: number, bands: readonly Band[]): number {
+  const i = Math.min(LAST, Math.floor(spot / 2));
+  const from = i ? edge(i - 1, view, bands) : 0;
+  if (i === LAST) return from + (spot - 2 * LAST) * view;
+  const leave = scrollAt(i, view, bands);
+  const share = spot - 2 * i;
+  if (share < 1) return mix(from, leave, share);
+  return mix(leave, edge(i, view, bands), share - 1);
+}
+
+/** Where the way on from scale i ends. */
+const edge = (i: number, view: number, bands: readonly Band[]): number =>
+  (bands[i + 1]?.top ?? 0) + view * travel(i)[0];

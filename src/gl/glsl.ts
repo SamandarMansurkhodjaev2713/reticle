@@ -8,6 +8,9 @@ export const LENS = /* glsl */ `
 // Samples of one pixel are averaged before the exposure is applied, so a lamp glint would outvote
 // every other sample and leave a staircase. Light is stored squeezed below 1 and stretched back later.
 vec3 press(vec3 c){ c=max(c,0.0); return c/(1.0+max(c.r,max(c.g,c.b))); }
+// One point without a value would grow into a black block under the blur, so none may leave a surface.
+// The bits are compared because a compiler is free to throw isnan away.
+vec4 sane(vec4 c){ return mix(c,vec4(0.0,0.0,0.0,0.5),equal(floatBitsToUint(c)&0x7f800000u,uvec4(0x7f800000u))); }
 uniform vec3 uLens; // distance to the target, focus as a share of it, aperture
 float coc(float depth){ return clamp(uLens.z*(1.0-uLens.y*uLens.x/max(depth,1e-5)),-1.0,1.0)*0.5+0.5; }
 `;

@@ -36,11 +36,14 @@ export function menu(hooks: MenuHooks): void {
   const stops = $$<HTMLAnchorElement>('[data-stop]', dialog);
   const rest = $$('.aside a, .hint, .shut, .sound', dialog);
   const views = $$<HTMLImageElement>('.glass img', dialog);
+  /** The eyepiece on the page. While the menu is open the barrel is here, and it cannot be in two places. */
+  const live = $('.eye');
   const state = { open: 0, spin: 0, index: 0 };
   /** The wheel at full size, and what it grows out of. Measured once, when the menu opens. */
   let box = { x: 0, y: 0, r: 1 };
   let from = { x: 0, y: 0, r: 1 };
   let opening = false;
+  let attempt = 0;
   let looked = -1;
 
   const measure = (): void => {
@@ -59,6 +62,9 @@ export function menu(hooks: MenuHooks): void {
     const turned = state.spin + (1 - smooth(0.05, 1, open)) * 64;
     wheel.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(4)})`;
     sheet.style.opacity = smooth(0, 0.42, open).toFixed(3);
+    // it is drawn, almost clear, a frame before it moves, so its first step does not wait for it
+    wheel.style.opacity = Math.max(0.004, smooth(0, 0.07, open)).toFixed(3);
+    if (live) live.style.opacity = open > 0 ? (1 - smooth(0.04, 0.12, open)).toFixed(3) : '';
     numbers.style.transform = `rotate(${(90 - MIDDLE * MENU_DECADE + turned).toFixed(2)}deg)`;
     index.style.transform = `rotate(${(90 + state.index + turned).toFixed(2)}deg)`;
     ORDER.forEach((i, place) => {
@@ -66,13 +72,13 @@ export function menu(hooks: MenuHooks): void {
       if (!stop) return;
       const a = ((angle(i) + turned) * Math.PI) / 180;
       // every name comes into focus as its mark swings into place
-      const sharp = smooth(0.4 + place * 0.05, 0.72 + place * 0.055, open);
+      const sharp = smooth(0.26 + place * 0.035, 0.54 + place * 0.045, open);
       stop.style.setProperty('--px', `${(x + Math.cos(a) * box.r * scale + 10).toFixed(1)}px`);
       stop.style.setProperty('--py', `${(y + Math.sin(a) * box.r * scale).toFixed(1)}px`);
       stop.style.opacity = sharp.toFixed(3);
       stop.style.filter = sharp < 1 ? `blur(${((1 - sharp) * 9).toFixed(1)}px)` : '';
     });
-    for (const r of rest) r.style.opacity = smooth(0.6, 0.95, open).toFixed(3);
+    for (const r of rest) r.style.opacity = smooth(0.5, 0.85, open).toFixed(3);
   };
 
   const fetchView = (i: number): Promise<void> => {
@@ -83,20 +89,21 @@ export function menu(hooks: MenuHooks): void {
   };
 
   /** The index slides to a section, and the glass shows what is seen there. */
-  const look = (i: number, quick = false): void => {
-    if (i < 0 || i === looked) return;
+  const look = (i: number, quick = false): Promise<void> => {
+    if (i < 0 || i === looked) return Promise.resolve();
     looked = i;
     // the picture is decoded before it appears, so turning to it never waits for it
-    fetchView(i).then(
+    dialog.classList.toggle('instant', quick);
+    const shown = fetchView(i).then(
       () => views.forEach((view, n) => view.classList.toggle('seen', n === looked)),
       () => undefined,
     );
     if (quick || calm.matches) {
       state.index = angle(i);
       draw();
-      return;
+      return shown;
     }
-    sound.click(0.06);
+    sound.play((s) => s.notch(0.6));
     gsap.to(state, {
       index: angle(i),
       duration: 0.42,
@@ -104,10 +111,12 @@ export function menu(hooks: MenuHooks): void {
       overwrite: 'auto',
       onUpdate: draw,
     });
+    return shown;
   };
 
   const run = (to: 0 | 1, then?: () => void): void => {
     opening = to === 1;
+    sound.play((s) => s.barrel(opening));
     opener.setAttribute('aria-expanded', String(opening));
     const end = (): void => {
       draw();
@@ -127,7 +136,8 @@ export function menu(hooks: MenuHooks): void {
     gsap.to(state, {
       open: to,
       duration: (to ? OPEN : CLOSE) * Math.abs(to - state.open),
-      ease: to ? 'power1.out' : 'power1.in',
+      // a heavy ring in a hurry: most of the way in the first quarter of a second, then it coasts
+      ease: to ? 'power2.out' : 'power1.in',
       overwrite: 'auto',
       onUpdate: draw,
       onComplete: end,
@@ -144,16 +154,28 @@ export function menu(hooks: MenuHooks): void {
       if (i === here) s.setAttribute('aria-current', 'true');
       else s.removeAttribute('aria-current');
     });
-    look(Math.max(0, here), true);
+    const seen = look(Math.max(0, here), true);
     draw();
     stops[Math.max(0, here)]?.focus({ preventScroll: true });
-    run(1);
+    // the glass keeps its picture: the menu waits for its own, but never long enough to be noticed
+    const start = ++attempt;
+    opening = true;
+    opener.setAttribute('aria-expanded', 'true');
+    void Promise.race([seen, new Promise((r) => setTimeout(r, 120))]).then(() =>
+      requestAnimationFrame(() => {
+        if (start === attempt && dialog.open && opening) run(1);
+      }),
+    );
   };
   const close = (then?: () => void): void => {
     from = hooks.from();
     run(0, then);
   };
 
+  // a hand on its way to the button is time enough to fetch one picture
+  const warm = (): void => void fetchView(Math.max(0, hooks.station())).catch(() => undefined);
+  for (const type of ['pointerenter', 'pointerdown', 'focus'] as const)
+    opener.addEventListener(type, warm);
   opener.addEventListener('click', open);
   for (const grab of $$<SVGElement>('.eye .grab')) grab.addEventListener('click', open);
   $('[data-close]', dialog)?.addEventListener('click', () => (opening ? close() : run(1)));
@@ -172,11 +194,13 @@ export function menu(hooks: MenuHooks): void {
     gsap.killTweensOf(state);
     state.open = 0;
     opening = false;
+    attempt++;
+    if (live) live.style.opacity = '';
     opener.setAttribute('aria-expanded', 'false');
   });
   stops.forEach((stop, i) => {
-    stop.addEventListener('focus', () => look(i));
-    stop.addEventListener('pointerenter', () => look(i));
+    stop.addEventListener('focus', () => void look(i));
+    stop.addEventListener('pointerenter', () => void look(i));
     stop.addEventListener('click', (event) => {
       if (event.metaKey || event.ctrlKey || !hooks.go(-1)) return;
       event.preventDefault();
@@ -192,7 +216,7 @@ export function menu(hooks: MenuHooks): void {
         Math.abs(angle(i) + state.spin) < Math.abs(angle(best) + state.spin) ? i : best,
       0,
     );
-    look(nearest);
+    void look(nearest);
     gsap.to(state, {
       spin: -angle(nearest),
       duration: 0.35,
@@ -233,6 +257,19 @@ export function menu(hooks: MenuHooks): void {
   };
   wheel.addEventListener('pointerup', release);
   wheel.addEventListener('pointercancel', release);
+  // A click on the bare page closes the menu, and so does a push towards the edge it came from.
+  let push: { x: number; y: number } | null = null;
+  dialog.addEventListener('pointerdown', (event) => {
+    const inside = event.target instanceof Node && wheel.contains(event.target);
+    push = inside ? null : { x: event.clientX, y: event.clientY };
+  });
+  dialog.addEventListener('pointerup', (event) => {
+    if (!push || !opening) return;
+    const [dx, dy] = [event.clientX - push.x, event.clientY - push.y];
+    push = null;
+    const bare = event.target === sheet && Math.hypot(dx, dy) < 8;
+    if (bare || (dx < -64 && Math.abs(dx) > Math.abs(dy) * 1.6)) close();
+  });
   dialog.addEventListener('keydown', (event) => {
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;

@@ -11,7 +11,7 @@ import {
 import { smooth } from '../../motion/curves';
 import { makeShared, PLAIN_VERTEX, surface } from '../material';
 import type { Level } from '../types';
-import { arrange, type Atoms } from './atoms';
+import { arrange, type Atoms, RADIUS } from './atoms';
 
 /** Computed beside the page. If the worker cannot start, here, at the price of one long frame. */
 export const atoms = (rich: boolean): Promise<Atoms> =>
@@ -46,7 +46,7 @@ attribute float kind; uniform float uReach; varying float vKind;
 uniform float uPixel; uniform vec3 uLens;
 void main(){
   vKind=kind; vP=position; vN=vec3(0.0);
-  float r=kind<0.5?0.078:kind<1.5?0.070:kind<2.5?0.052:0.074;
+  float r=kind<0.5?${RADIUS[0].toFixed(3)}:kind<1.5?${RADIUS[1]}:kind<2.5?${RADIUS[2]}:${RADIUS[3]};
   vec4 v=viewMatrix*vec4(position,1.0); vDepth=-v.z;
   gl_Position=projectionMatrix*v;
   // the crust ends in smaller and smaller atoms, not in a straight edge
@@ -58,16 +58,16 @@ void main(){
 varying float vKind;
 void main(){
   vec2 q=gl_PointCoord*2.0-1.0; q.y=-q.y; float k=dot(q,q); if(k>1.0) discard;
-  vec3 n=vec3(q,sqrt(1.0-k));
+  vec3 n=vec3(q,sqrt(max(1.0-k,0.0)));
   vec3 X=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),Y=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]),Z=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
   vec3 N=normalize(X*n.x+Y*n.y+Z*n.z), V=normalize(cameraPosition-vP);
   vec3 m=matter(vKind);
-  // buried atoms see less of the room
-  float open=exp(vP.x*1.15);
-  float key=max(dot(N,normalize(vec3(0.55,-0.5,0.75))),0.0);
-  vec3 c=m*(room(N,1.0)*0.42+vec3(1.0,0.92,0.72)*key*1.15);
-  c+=room(reflect(-V,N),0.24)*(0.10+0.5*pow(1.0-max(dot(N,V),0.0),4.0));
-  c*=mix(0.10,1.0,open)*mix(0.55,1.0,n.z);
+  // Nothing is glossy at this size, and there is no lamp. A beam knocks electrons out of the matter: an edge
+  // lets more of them go than a face does, so rims are bright. The detector stands where the visitor's hand is.
+  float open=exp(vP.x*1.15), side=0.5+0.5*dot(N,normalize(uLamp+V*0.75)), rim=pow(1.0-min(n.z,1.0),1.8);
+  vec3 c=m*(0.20+0.78*side*side+1.35*rim*(0.25+0.75*side));
+  // what leaves on the inner side is caught by the neighbours, and the deep ones hardly get out at all
+  c*=mix(0.34,1.0,smoothstep(-0.55,0.60,N.x))*mix(0.07,1.0,open);
   gl_FragColor=vec4(c,coc(vDepth));
 }`,
     }),
@@ -76,15 +76,15 @@ void main(){
   scene.add(spheres);
 
   const bonds = new InstancedMesh(
-    new CylinderGeometry(0.02, 0.02, 1, 10, 1, true),
+    new CylinderGeometry(0.02, 0.02, 1, 8, 1, true),
     surface({
       shared,
       vertex: PLAIN_VERTEX,
       fragment: /* glsl */ `
 void main(){ vec3 N=normalize(vN), V=normalize(cameraPosition-vP);
-  float key=max(dot(N,normalize(vec3(0.55,-0.5,0.75))),0.0);
-  vec3 c=vec3(0.42,0.40,0.36)*(room(N,1.0)*0.4+vec3(1.0,0.92,0.72)*key*0.9)+room(reflect(-V,N),0.4)*0.08;
-  c*=mix(0.10,1.0,exp(vP.x*1.15));
+  float side=0.5+0.5*dot(N,normalize(uLamp+V*0.75)), rim=pow(1.0-clamp(dot(N,V),0.0,1.0),1.8);
+  vec3 c=vec3(0.40,0.39,0.38)*(0.16+0.72*side*side+0.9*rim*side);
+  c*=mix(0.07,1.0,exp(vP.x*1.15));
   gl_FragColor=vec4(c,coc(vDepth)); }`,
     }),
     turns.length / 16,

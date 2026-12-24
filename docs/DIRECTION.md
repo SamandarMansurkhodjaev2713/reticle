@@ -21,7 +21,7 @@
 7. The barrel closes. The camera drops beside a sawn edge.
 8. 10⁻⁶. The end of a waveguide. 0.3 pJ stands beside it on the paper.
 9. 10⁻⁷ to 10⁻⁸. The wall fills the frame and its roughness appears, then the first lattice fringes.
-10. 10⁻⁹. A horizon of black metal, atoms below it, the heading small and exact.
+10. 10⁻⁹. The largest whole glass of all, crystal on the left of it, glass on the right, the wall between them down the middle.
 11. The ring meets its stop and gives a little. Let go: the glass opens past the window and the whole dive runs back in 2.1 s. One number counts what fits in the view, from a nanometre to a metre.
 12. The board lands on the page, turned by hand. Beside the form the camera comes round to the fibre ends: every line in order lights two of them.
 

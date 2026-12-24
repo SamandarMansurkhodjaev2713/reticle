@@ -64,7 +64,7 @@ export const surface = (s: Surface): ShaderMaterial =>
       fragmentShader: `${LENS}${ROOM}${STUDIO}${INFRARED}${HASH}${(s.chunks ?? []).join('\n')}
 uniform float uTime,uPixel,uFade; varying vec3 vP; varying vec3 vN; varying float vDepth;
 ${s.fragment.replace('void main()', 'void paint()')}
-void main(){ paint(); gl_FragColor.rgb=press(gl_FragColor.rgb); }`,
+void main(){ paint(); gl_FragColor=sane(vec4(press(gl_FragColor.rgb),gl_FragColor.a)); }`,
     }),
     s.shared,
   );
@@ -131,7 +131,7 @@ vSpot=(modelMatrix*vec4(transformed,1.0)).xyz; vNormalWorld=normalize(mat3(model
       )
       .replace(
         '#include <dithering_fragment>',
-        '#include <dithering_fragment>\ngl_FragColor = vec4(press(gl_FragColor.rgb), coc(vViewPosition.z));',
+        '#include <dithering_fragment>\ngl_FragColor = sane(vec4(press(gl_FragColor.rgb), coc(vViewPosition.z)));',
       )
       .replace(
         '#include <lights_fragment_maps>',

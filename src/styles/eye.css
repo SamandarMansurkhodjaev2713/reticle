@@ -9,9 +9,25 @@
   display: block;
   position: fixed;
   z-index: 1;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 100lvh;
   pointer-events: none;
   contain: strict;
+}
+/* measures the window with the browser's own bar in it, and without */
+.ruler,
+.ruler i {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 100svh;
+  visibility: hidden;
+  pointer-events: none;
+}
+.ruler i {
+  position: absolute;
+  height: 100lvh;
 }
 .eye canvas {
   position: absolute;
@@ -39,10 +55,11 @@
   border-radius: 50%;
   background: #130b03;
   box-shadow: 0 0 0 13.5px var(--black);
-  transition: opacity 0.12s;
 }
+/* the canvas comes up under it, and only then does it go: at no moment can you see through both */
 .ready .poster {
   opacity: 0;
+  transition: opacity 0s 0.13s;
 }
 .ring {
   position: absolute;

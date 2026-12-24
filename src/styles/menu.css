@@ -10,6 +10,8 @@
   padding: 0;
   border: 0;
   overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: none;
   background: none;
   color: var(--black);
   --size: 128svh;
@@ -63,6 +65,9 @@
     opacity 0.3s,
     filter 0.45s var(--snap),
     scale 0.45s var(--snap);
+}
+.instant .glass img {
+  transition: none;
 }
 .glass img.seen {
   opacity: 1;

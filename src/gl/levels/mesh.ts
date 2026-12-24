@@ -137,7 +137,7 @@ void main(){
   if(gone(vP)) discard;
   vec3 V=normalize(cameraPosition-vP), N=normalize(vN);
   vec3 R=reflect(-V,N); R.z=abs(R.z);
-  float f=0.30+0.7*pow(1.0-max(dot(N,V),0.0),5.0);
+  float f=0.30+0.7*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
   // silicon is a cold blue-grey metal to look at; only its brightest highlight keeps the room's yellow
   vec3 seen=room(R,0.22);
   vec3 c=(cold(seen)*vec3(0.40,0.47,0.56)+max(seen-1.1,0.0)*0.30)*f*mix(0.30,1.0,vLift);
@@ -204,7 +204,7 @@ void main(){
   // cold silicon under clear glass: the film decides the tint, the room only its brightness
   vec3 c=cold(seen)*mix(vec3(0.058,0.074,0.098),film*film*vec3(0.085,0.090,0.125),0.40);
   // the ceiling itself, mirrored in the glass towards the far edge
-  c+=seen*(0.016+0.16*pow(1.0-V.z,3.0));
+  c+=seen*(0.016+0.16*pow(1.0-clamp(V.z,0.0,1.0),3.0));
   // shade beside each strip, and light the walls really scatter: |E|^2 falling with distance
   float row=floor(p.y/(4.0*GY)+0.5); vec2 q=vec2(row==0.0?p.x:mod(p.x+2.0*CX,4.0*CX)-2.0*CX,p.y-row*4.0*GY);
   float near=9.0, here=beam(p.x,uBeam.y,1.5); vec3 glow=vec3(0.0);

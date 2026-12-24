@@ -104,7 +104,7 @@ diffuseColor.rgb*=0.86+0.28*noise((vSpot.xy+vSpot.zz)*430.0);`,
       head: INK,
       body: `roughnessFactor=0.30+0.12*noise(vSpot.xy*40.0);
 // the jacket is translucent and glows a little where it turns away
-diffuseColor.rgb*=1.0+0.25*pow(1.0-abs(normalize(vViewPosition).z*normal.z),2.0);`,
+diffuseColor.rgb*=1.0+0.25*pow(1.0-min(abs(normalize(vViewPosition).z*normal.z),1.0),2.0);`,
     },
     lamp: {
       uniforms,

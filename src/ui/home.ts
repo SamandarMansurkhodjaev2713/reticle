@@ -11,12 +11,14 @@ import {
   restAt,
   scaleAt,
   scrollAt,
+  scrollForSpot,
+  spotAt,
   STATIONS,
 } from '../state/journey';
 import { INDEX, layouts, LOWER, type View, viewNow } from '../state/layouts';
 import { visit } from '../state/store';
 import { $, $$, calm, onLanguage, russian } from './dom';
-import { PROGRESS } from './form';
+import { PROGRESS, REQUEST } from './form';
 import { menu } from './menu';
 import { sound } from './sound';
 
@@ -69,6 +71,9 @@ const RELEASE = 0.4;
 const TOP_SPEED = 4.5;
 /** Seconds light takes across the picture: three and a half billion times longer than across the chip. */
 const CROSSING = 1.15;
+
+/** Left alone for this long, the lamp starts to drift in the hand that holds it: milliseconds, and how far. */
+const [IDLE, SWAY] = [1600, 0.15];
 
 /** Share of a screen the camera takes to come round to the form. Upright, the form scrolls in as usual. */
 const APPROACH = 0.6;
@@ -153,6 +158,12 @@ export class Home {
   private wide = 1;
   /** Where the journey is heading. */
   private goal = 0;
+  /** Where the reader is, see `spotAt`, and where they were before they asked for the kit. */
+  private spot = 0;
+  private asked = 0;
+  private marked = 0;
+  /** Down here the picture is counted out of electrons: 1 while it moves, 0 once it has been counted long enough. */
+  private hush = 1;
   /** The ring pressed against its stop, 0 to 1, by the scroll or by the hand. */
   private strain = 0;
   private pull = 0;
@@ -164,6 +175,10 @@ export class Home {
   private readonly reachText = $('.reach b');
   private reachShown = '';
   private readonly aim = { x: 0, y: 0 };
+  private sway = 0;
+  private pointedAt = 0;
+  /** One die on the wafer is the visitor's own, 0 to 1. */
+  private mine = Number(this.root.classList.contains('asked'));
   private readonly pointer = { x: 0, y: 0 };
   private readonly turn = { x: 0, y: 0, vx: 0 };
   /** Fibres alight, 0 to 8: two for every line of the form that is in order. */
@@ -184,8 +199,14 @@ export class Home {
 
   start(): void {
     this.measure();
+    // The address names a scale, which is enough for a link. Whoever comes back wants the exact place.
+    history.scrollRestoration = 'manual';
+    // It is written on the page's own entry in the history, so a reload and Back both find it.
+    const { spot } = (history.state ?? {}) as { spot?: number };
     const named = STATIONS.findIndex((s) => `#${s.id}` === location.hash);
-    if (named >= 0) this.jump(named);
+    if (spot !== undefined) this.hold(spot);
+    else if (named >= 0) this.jump(named);
+    this.spot = spotAt(window.scrollY, this.view.height, this.bands);
     this.u = this.where();
     this.released = this.u > LAST - 1 + RELEASE;
     this.u = this.released ? LAST : Math.min(this.u, LAST - 1);
@@ -337,7 +358,7 @@ export class Home {
 
   /** The flash lights the room too: one white frame that decays, and a shutter if sound is on. */
   private expose(): void {
-    sound.click(0.3);
+    sound.play((s) => s.shutter());
     const light = document.createElement('div');
     light.className = 'flash';
     document.body.append(light);
@@ -391,6 +412,28 @@ export class Home {
       );
     }
     this.sizes = null;
+  }
+
+  /** Puts the page where the journey was, whatever size everything has now. */
+  private hold(spot: number): void {
+    const top = scrollForSpot(spot, this.view.height, this.bands);
+    if (!this.flat && Math.abs(top - window.scrollY) > 1)
+      window.scrollTo({ top, behavior: 'instant' });
+  }
+
+  /** Notes the place on this entry of the history. */
+  private mark(hash = location.hash): void {
+    history.replaceState({ spot: this.spot }, '', hash || undefined);
+  }
+
+  /** Something may have changed size. If a scale moved on the page, the reader moves with it. */
+  private remeasure(): void {
+    const { spot, bands, view } = this;
+    this.measure();
+    const same = this.bands.every((b, i) => Math.abs(b.top - (bands[i]?.top ?? 0)) < 1);
+    if (!same || view.height !== this.view.height) this.hold(spot);
+    if (view.width !== this.view.width || view.tall !== this.view.tall)
+      this.scene?.resize(this.view);
   }
 
   private read(): Sizes {
@@ -485,6 +528,11 @@ export class Home {
     if (this.flat) return;
     this.awakeUntil = Math.max(this.awakeUntil, performance.now() + ms);
     this.rested = false;
+    this.next();
+  }
+
+  /** One loop, whoever asks. Something inside a frame may wake the page too, and that must not start a second. */
+  private next(): void {
     if (!this.frame) this.frame = requestAnimationFrame(this.tick);
   }
 
@@ -494,25 +542,28 @@ export class Home {
     const gap = now - this.before;
     this.before = now;
     const target = this.where();
+    this.spot = spotAt(window.scrollY, this.view.height, this.bands);
     const goal = calm.matches ? Math.round(target) : this.steer(target);
     this.goal = goal;
     const { turn, pointer, aim } = this;
-    const sway = calm.matches || !this.view.phone ? 0 : 0.12;
+    const idle = !calm.matches && now - this.pointedAt > IDLE;
+    const stirred = Math.abs(goal - this.u) > 0.0004 || this.strain > 0.002;
     const moving =
-      Math.abs(goal - this.u) > 0.0004 ||
+      stirred ||
       now < this.awakeUntil ||
       this.opening !== null ||
       this.fading ||
-      this.strain > 0.002 ||
+      (this.hush > 0.03 && this.u > 2.6 && this.u < LAST - 0.6) ||
       this.pull > 0 ||
       (this.beam.t >= 0 && this.beam.t < CROSSING + 1.6) ||
       turn.vx !== 0 ||
       Math.abs(this.lit - this.litGoal) > 0.004 ||
-      Math.hypot(pointer.x - aim.x, pointer.y - aim.y) > 0.004 + sway;
-    // At rest light still travels along the strips, and thirty frames a second are enough to see it.
-    const alive = !calm.matches && this.u > 0.4 && this.u < 3.4;
+      Math.hypot(pointer.x - aim.x, pointer.y - aim.y) > 0.004 + this.sway * 1.3;
+    // At rest colours still drift over the wafer and light travels along the strips. Thirty frames a second
+    // are enough to see that.
+    const alive = !calm.matches && this.u < 3.4;
     if (!moving && (alive ? now - this.drawn < 30 : this.rested)) {
-      if (alive) this.frame = requestAnimationFrame(this.tick);
+      if (alive) this.next();
       return;
     }
     const dt = Math.min(0.05, (now - this.drawn) / 1000);
@@ -524,11 +575,15 @@ export class Home {
     this.shine(dt);
     if (Math.abs(goal - this.u) < 0.0004) this.u = goal;
 
-    pointer.x = approach(pointer.x, aim.x + Math.sin(this.clock * 0.5) * sway, dt, 0.16);
-    pointer.y = approach(pointer.y, aim.y, dt, 0.16);
+    this.sway = approach(this.sway, idle ? SWAY : 0, dt, idle ? 1.4 : 0.3);
+    const [dx, dy] = [Math.sin(this.clock * 0.62), Math.sin(this.clock * 0.43 + 1)];
+    pointer.x = approach(pointer.x, aim.x + dx * this.sway, dt, 0.16);
+    pointer.y = approach(pointer.y, aim.y + dy * this.sway * 0.7, dt, 0.16);
+    this.mine = approach(this.mine, Number(this.root.classList.contains('asked')), dt, 0.3);
     turn.x += turn.vx * dt;
     turn.vx = Math.abs(turn.vx) < 0.01 ? 0 : turn.vx * Math.exp(-dt / 0.35);
     this.lit = approach(this.lit, this.litGoal, dt, 0.25);
+    this.hush = calm.matches ? 0 : approach(this.hush, stirred ? 1 : 0, dt, stirred ? 0.06 : 0.42);
 
     this.effort = approach(this.effort, this.effortGoal, dt, 0.4);
     if (this.scene) this.scene.effort = this.effort;
@@ -538,7 +593,7 @@ export class Home {
         : alive
           ? this.effort < 0.95
             ? MOVING
-            : this.view.phone
+            : this.view.phone || this.u < 0.4
               ? ALIVE
               : STILL
           : STILL,
@@ -546,8 +601,12 @@ export class Home {
       dt,
     );
     this.budget(gap, now, moving);
+    if (!moving && this.marked !== this.spot) {
+      this.marked = this.spot;
+      this.mark();
+    }
     this.rested = !moving;
-    if (moving || alive) this.frame = requestAnimationFrame(this.tick);
+    if (moving || alive) this.next();
   };
 
   /** Where the journey should be for this scroll position. Past the atoms the scroll only winds the ring. */
@@ -558,7 +617,7 @@ export class Home {
     } else if (over > RELEASE && this.u > LAST - 1.01 && (!this.scene || this.scene.landing)) {
       this.released = true;
       this.pull = 0;
-      sound.click(0.4);
+      sound.play((s) => s.flight(HOME));
     }
     return this.released ? LAST : Math.min(target, LAST - 1);
   }
@@ -573,7 +632,7 @@ export class Home {
     if (flying) {
       const step = this.released ? dt / HOME : -dt / (target < LAST - 1.3 ? REWIND : DIVE);
       const next = this.u + step;
-      if (this.released && this.u < LAST && next >= LAST) sound.click(0.3);
+      if (this.released && this.u < LAST && next >= LAST) sound.play((s) => s.land());
       this.u = clamp(next, LAST - 1, LAST);
       if (this.u === LAST) this.bound = -1;
       return;
@@ -599,6 +658,7 @@ export class Home {
     this.askBench();
     this.expose();
     this.released = true;
+    sound.play((s) => s.flight(HOME * (LAST - near)));
     this.strain = 0;
     this.wide = 1;
     this.lastZ = NaN;
@@ -611,7 +671,7 @@ export class Home {
     const { beam } = this;
     beam.was = beam.t < 0 ? 0 : 1;
     beam.t = 0;
-    sound.click(0.25);
+    sound.play((s) => s.light(CROSSING));
     this.wake(400);
   }
 
@@ -718,6 +778,8 @@ export class Home {
           turn: [this.turn.x, this.turn.y],
           past,
           lit: this.lit,
+          hush: this.hush,
+          mine: this.mine,
         },
         passes,
       );
@@ -731,7 +793,7 @@ export class Home {
     this.focusWords(past, dt);
     this.fading ||= settling;
     if (shot) this.overlay(shot);
-    sound.move(scaleAt(u), 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
+    sound.move(scaleAt(u), u, 1 - smooth(0.25, 0.7, Math.abs(u - 2)));
     this.arrive(Math.round(u));
   }
 
@@ -879,7 +941,10 @@ export class Home {
     const crowded = view.height < 480 && shot.eye.open > 0.2;
     // with the frame open the middle belongs to the buttons, so the bar moves to a gap between strips
     const aside = smooth(0.3, 1, shot.eye.open);
-    const low = Math.min(shot.eye.y + shot.eye.r * 0.7, view.height - 62);
+    const low = Math.min(
+      shot.eye.y + Math.min(shot.eye.r * 0.7, shot.eye.r - 64),
+      view.height - 62,
+    );
     const bx = view.phone ? view.width * 0.8 : mix(shot.eye.x, view.width * 0.63, aside);
     const by = view.phone ? shot.eye.y + shot.eye.r - 78 : mix(low, view.height * 0.73, aside);
     this.put(this.barLine, 'width', `${(length * perMetre).toFixed(1)}px`);
@@ -1008,22 +1073,19 @@ export class Home {
     this.station = i;
     const station = STATIONS[i];
     if (!station) return;
-    if (!first) history.replaceState(history.state, '', `#${station.id}`);
+    if (!first) this.mark(`#${station.id}`);
   }
 
   private listen(): void {
     window.addEventListener('scroll', () => this.wake(), { passive: true });
     window.addEventListener('resize', () => {
-      const i = this.station;
-      const { width } = this.view;
-      this.measure();
-      this.scene?.resize(this.view);
-      if (this.view.width !== width && window.scrollY < this.lastTop - this.approach) this.jump(i);
+      this.remeasure();
       this.wake(200);
     });
+    window.addEventListener('pagehide', () => this.mark());
     // the keyboard may reach a form that is not on show yet: bring the page to it
     this.form?.addEventListener('focusin', () => {
-      if (this.flat || this.view.phone || window.scrollY > this.lastTop - 2) return;
+      if (this.flat || this.view.phone || this.form?.classList.contains('on')) return;
       this.settle();
       this.leave();
       window.scrollTo({ top: this.lastTop, behavior: 'instant' });
@@ -1041,11 +1103,11 @@ export class Home {
     for (const part of [...this.tags, ...$$('.head, .outs, .play, .note', this.words[2])])
       watch.observe(part);
     onLanguage(() => {
-      this.measure();
+      this.remeasure();
       this.wake(100);
     });
     document.fonts.ready.then(
-      () => this.measure(),
+      () => this.remeasure(),
       () => undefined,
     );
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) {
@@ -1053,6 +1115,7 @@ export class Home {
     }
     window.addEventListener('pointermove', (event) => {
       if (event.pointerType !== 'mouse') return;
+      this.pointedAt = performance.now();
       this.aim.x = (event.clientX / this.view.width) * 2 - 1;
       this.aim.y = (event.clientY / this.view.height) * 2 - 1;
       this.wake();
@@ -1061,6 +1124,7 @@ export class Home {
       this.litGoal = (event as CustomEvent<number>).detail * 2;
       this.wake(1600);
     });
+    document.addEventListener(REQUEST, () => this.wake(1200));
     this.keys();
     this.grip();
     this.touch();
@@ -1068,7 +1132,11 @@ export class Home {
     this.table();
     this.tilt();
     for (const link of $$<HTMLAnchorElement>('a[href^="#"]')) {
-      if (link.hash === '#request') link.addEventListener('click', () => this.leave());
+      if (link.hash === '#request')
+        link.addEventListener('click', () => {
+          this.asked = this.spot;
+          this.leave();
+        });
       const i = STATIONS.findIndex((s) => link.hash === `#${s.id}`);
       if (i < 0 || link.closest('.menu')) continue;
       link.addEventListener('click', (event) => {
@@ -1087,7 +1155,10 @@ export class Home {
       // the address may already name a scale we flew past, so ask the event where the visitor was going
       const { hash } = new URL(event.newURL);
       const i = STATIONS.findIndex((s) => `#${s.id}` === hash);
-      if (i >= 0) this.jump(i);
+      if (i < 0) return;
+      // Back from the form goes to where the request was made, not to the top of that scale
+      if (new URL(event.oldURL).hash === '#request') this.hold(this.asked);
+      else this.jump(i);
     });
   }
 
@@ -1226,6 +1297,7 @@ export class Home {
     );
     hand.addEventListener('pointermove', (event) => {
       if (event.pointerType === 'mouse') return;
+      this.pointedAt = performance.now();
       this.aim.x = clamp((event.clientX - this.eye.x) / this.eye.r, -1, 1);
       this.aim.y = clamp((event.clientY - this.eye.y) / this.eye.r, -1, 1);
       this.wake(200);

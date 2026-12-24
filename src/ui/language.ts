@@ -17,6 +17,7 @@ const ATTRIBUTES = [
   'data-errors',
   'data-done',
   'data-say',
+  'data-mine',
 ];
 const PARTS = ['.top', '.menu', '.tags', '.dims', '.reach', 'main', '.foot', '.say'];
 const HEAD = [
@@ -132,7 +133,10 @@ function plates(): HTMLElement {
       fill: 'forwards',
     });
     box.append(plate);
-    window.setTimeout(() => sound.click(0.14), SCAN * STAGGER * row);
+    window.setTimeout(
+      () => sound.play((s) => s.scan(row, (SCAN * PASS) / 1000)),
+      SCAN * STAGGER * row,
+    );
   }
   return box;
 }

@@ -176,7 +176,7 @@
   scroll-margin-top: calc(-27svh - var(--bar) - 20px);
 }
 .live #wafer {
-  height: 160svh;
+  height: 172svh;
 }
 .live #chip {
   height: 205svh;
@@ -466,6 +466,11 @@
 .live #waveguide .per {
   margin-top: 5.5svh;
 }
+/* after a request the first screen is about the visitor's own chip, not about the lamp */
+.asked #wafer .lamp,
+.asked #wafer .tilt:not([hidden]) {
+  display: none;
+}
 /* one column beside the glass, narrower than the way to its rim, see `whole` in layouts.ts */
 .live #crystal .words {
   display: flex;
@@ -529,7 +534,7 @@
     display: inline;
   }
   .live #wafer {
-    height: 155svh;
+    height: 168svh;
   }
   .live .words {
     top: var(--under);

@@ -64,7 +64,7 @@ void main(){
   vec3 V=normalize(cameraPosition-vP), d=-V, o=vP, N=normalize(vN);
   bool front=vN.x>0.5;
   // glass: what its polished face reflects
-  float fresnel=0.035+0.965*pow(1.0-max(dot(N,V),0.0),5.0);
+  float fresnel=0.035+0.965*pow(1.0-clamp(dot(N,V),0.0,1.0),5.0);
   vec3 sheen=room(reflect(-V,N),front?0.10:0.05)*fresnel*(front?0.5:1.0);
   float t=1e4; vec3 c=vec3(0.0); float path=0.0;
 
@@ -89,7 +89,7 @@ void main(){
     float q=mode(p.yz)*wave(p.x)*uPower;
     c=cold(room(reflect(d,n),face?0.5:0.3))*(face?vec3(0.20,0.20,0.21):vec3(0.34,0.35,0.37));
     // the etch leaves fine vertical curtains on the side walls, as straight as the resist above them
-    if(!face&&n.z<0.5) c*=0.72+0.56*noise(vec2(p.x*85.0,p.z*2.0));
+    if(!face&&n.z<0.5) c*=(0.42+1.05*noise(vec2(p.x*85.0,p.z*2.0)))*(0.72+0.56*noise(vec2(p.x*235.0,p.z*3.0)));
     if(face){
       // A cleaved crystal is never flat: the crack climbs from plane to plane and leaves river lines,
       // terraces a few atoms high with one bright edge each. The closer you look, the finer the next set.
@@ -117,7 +117,11 @@ void main(){
     c*=1.0-0.75*min(1.0,q)*(1.0-uDeep);
     // this close the lamp is an electron beam: steel grey, every terrace with a lit edge
     c*=1.0+uDeep*1.15;
-    c+=infrared(q)*(face?1.0-0.996*uDeep:0.8);
+    // Light inside a strip cannot be seen from outside. What the camera gets is what the roughness throws out,
+    // so it comes in specks and streaks, never as an even glow.
+    float across=n.z>0.5?p.y:p.z, coarse=noise(vec2(p.x*31.0,across*17.0)), fine=noise(vec2(p.x*120.0,across*46.0));
+    float thrown=face?0.62+0.36*noise(p.yz*64.0)+0.20*noise(p.yz*190.0):0.16+1.15*coarse*coarse+1.9*pow(fine,5.0);
+    c+=infrared(q)*thrown*(face?1.0-0.996*uDeep:0.95);
   }
   // The floor the strip stands on: grown glass below, deposited glass above, and a seam between them.
   if(d.z<0.0&&o.z>0.0){
@@ -146,6 +150,24 @@ void main(){
   // Beer-Lambert: a whisper of grey in the oxide
   c*=exp(-path*vec3(0.020,0.022,0.030));
 
+  // Under the electron beam glass is no longer clear. It has no steps and no grain to follow, only a fine
+  // unevenness, and it gives back fewer electrons than silicon. The light that leaks through the wall
+  // warms the first few nanometres of it.
+  if(uDeep>0.0&&front&&!base&&t>1e-5){
+    vec2 q=o.yz*1000.0, slope=vec2(0.0); float px=uPixel*1000.0, lump=0.0, off=max(abs(o.y)-HW,0.0);
+    for(float k=0.0;k<3.0;k++){
+      float s=13.0/pow(3.4,k), see=smoothstep(px*2.0,px*8.0,s); vec2 at=q/s+k*11.0;
+      slope+=see*vec2(noise(at+vec2(0.3,0.0))-noise(at-vec2(0.3,0.0)),noise(at+vec2(0.0,0.3))-noise(at-vec2(0.0,0.3)));
+      lump+=see*(noise(at)-0.5)/(k+1.0);
+    }
+    // broad and faint, so the eye does not read the fine part as a surface it could touch
+    float slow=noise(q/71.0)*0.6+noise(q/29.0+5.0)*0.4-0.5;
+    float lit=clamp(0.74+dot(slope,vec2(-0.55,0.75))*0.34+lump*0.42+slow*0.55,0.10,1.7);
+    vec3 glass=vec3(0.066,0.055,0.041)*lit*mix(0.25,1.0,smoothstep(0.0,0.011,off));
+    glass+=infrared(exp(-off*62.0)*0.075*uPower)*(0.35+0.9*lit);
+    c=mix(c,glass,uDeep*0.94);
+  }
+
   // walk the ray past the strip and collect the evanescent field
   vec2 oy=o.yz-vec2(0.0,0.11), dy=d.yz; float dl=max(dot(dy,dy),1e-5);
   float tc=clamp(-dot(oy,dy)/dl,0.0,60.0), span=1.1/sqrt(dl);
@@ -159,7 +181,7 @@ void main(){
   if(front) c+=vec3(1.0,0.75,0.2)*smoothstep(uPixel*2.5,0.0,abs(o.z-${TOP.toFixed(1)}))*0.35*(1.0-uDeep);
   c*=smoothstep(120.0,20.0,length(vP));
   // behind the atoms this layer is only a backdrop, so it goes out of focus before they arrive
-  gl_FragColor=vec4(c,mix(coc(vDepth+t*max(dot(d,normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.0)),1.0,uGone));
+  gl_FragColor=vec4(c,mix(coc(vDepth+t*(1.0-uDeep)*max(dot(d,normalize(-vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]))),0.0)),1.0,uGone));
 }`,
     }),
   );

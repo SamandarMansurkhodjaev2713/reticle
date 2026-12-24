@@ -37,11 +37,30 @@
 
 **Button.** Under the pointer the corner marks close and a slot of light crosses the button in 260 ms, leaving it exposed: black for yellow and yellow for black. It goes back in 140 ms. A press is the flash itself, white, in the frame of the touch. Waiting, the exposed field steps through four positions. A refusal makes the marks slip out of line and return, 300 ms. Links carry a fine line, and a heavy one is drawn along it. The scale button turns its ring by one click. Fingers do not hover, so on glass only the press answers.
 
+**The place on the page belongs to the hand.** Code moves the scroll in four cases only: a flight the visitor asked for from the menu, a link or a digit; the ring while it is held, and its last click into a detent; a jump to a named scale; and putting the page back after its size has changed. Any wheel, touch or key ends a flight in the same frame, where it is. The place is kept as a number without pixels in it (`spotAt`), so a resize, a reload, Back and the other language return to it.
+
+**The meter.** Sound has a button in the header with four bars on it, as high as the light on the four outputs. Off, they are empty frames. Pressed, light fills them one after another, 280 ms each, 50 ms apart.
+
 **Light in the mesh.** The wave moves along the strips continuously; phase is a soft swell in brightness, never a gap. It runs at 30 frames a second when nothing else moves.
 
 **Rest.** A resting picture is drawn four times with shifts smaller than a pixel and averaged, so edges are smoother than the target could hold; the kit is also drawn in tiles at the full density of the screen. One frame loop. It stops when scroll, pointer and light are still, and whenever the tab is hidden.
 
 **Reduced motion.** Same order, no flight: a 160 ms dissolve from station to station. The wave stands still.
+
+## Sound
+
+Everything is made in the page from noise and sines: no files, nothing to load. It is silent until the button is pressed, remembers the choice, fades in 0.1 s when the tab is hidden, and a soft roof at −9.1 dB stands over all of it.
+
+| Scale     | Room                                                         |
+| --------- | ------------------------------------------------------------ |
+| Wafer     | Filtered air falling from the whole ceiling, a low fan       |
+| Chip      | Duller air, a servo holding the stage                        |
+| Mesh      | A small chamber; the four outputs sing, a dark one is absent |
+| Waveguide | Only the vacuum pump                                         |
+| Atoms     | Nothing. Vacuum carries no sound                             |
+| Kit       | An ordinary room                                             |
+
+A station clicks in like the turret of a microscope: a slide, a detent, a small rebound. Each power of ten in between is one notch. The menu runs notches past, slower as it opens and faster as it closes. The language is four scans of a stage, from side to side. A sent request is all four notes one after another, a refused one is two notes too close together. Pitch, level and spacing vary by a few per cent every time.
 
 ## Video memory
 

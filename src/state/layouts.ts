@@ -1,6 +1,8 @@
 export interface View {
   readonly width: number;
   readonly height: number;
+  /** The same with the browser's own bar out of the way. Only the canvas reaches down there. */
+  readonly tall: number;
   /** The upright staging: phones, and tablets held upright. */
   readonly phone: boolean;
 }
@@ -90,9 +92,17 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
   const r1 = low * 0.445;
   const r2 = low * 0.41;
   const r4 = low * 0.4;
+  const bar = h <= 620 ? 62 : 76;
+  // a laptop window is lower than it looks in a design: the ring shrinks to fit it, the picture inside does not
+  const fit = (l: Layout): Layout => {
+    const r = Math.min(l.r, (h - bar - 20) / 2 / 1.135);
+    const y = Math.min(Math.max(l.y, bar + 6 + r * 1.135), h - 14 - r * 1.135);
+    const x = Math.min(l.x, w - 16 - r * 1.135);
+    return { ...l, x, r, y, sx: l.sx + x - l.x, sy: l.sy + y - l.y };
+  };
   return [
-    round(w * 0.735, h * 0.595, r1),
-    round(w * 0.055 + r2 * 1.14, h * 0.565, r2),
+    fit(round(w * 0.735, h * 0.595, r1)),
+    fit(round(w * 0.055 + r2 * 1.14, h * 0.565, r2)),
     {
       x: w / 2,
       y: h * 0.5,
@@ -101,8 +111,8 @@ export function layouts({ width: w, height: h, phone }: View): readonly Layout[]
       sy: h * (h < 621 ? 0.52 : 0.54),
       sr: Math.min(h * 0.5, w * 0.27),
     },
-    { x: w * 0.655, y: h * 0.565, r: r4, sx: w * 0.675, sy: h * 0.5, sr: low * 0.68 },
-    whole(w, h, h <= 620 ? 62 : 76),
+    fit({ x: w * 0.71, y: h * 0.565, r: r4, sx: w * 0.73, sy: h * 0.5, sr: low * 0.68 }),
+    whole(w, h, bar),
     { ...round(w * 0.67, h * 0.45, 40), sr: low * 0.86 },
   ];
 }
@@ -113,8 +123,23 @@ export const INDEX = {
   phone: [180, 180, 180, 180, 180, 180],
 } as const;
 
+/** Two strips nobody sees, as tall as the smallest and the largest the window gets. */
+let ruler: HTMLElement | null = null;
+
+/**
+ * A phone's address bar comes and goes while a finger scrolls. The picture is laid out for the window
+ * with the bar in it and drawn a little further down, so nothing on the page moves when the bar does.
+ */
 export const viewNow = (): View => {
+  if (!ruler) {
+    ruler = document.createElement('i');
+    ruler.className = 'ruler';
+    ruler.append(document.createElement('i'));
+    document.body.append(ruler);
+  }
   const width = document.documentElement.clientWidth;
-  const height = window.innerHeight;
-  return { width, height, phone: width < 760 || (width <= 1000 && height >= width) };
+  const height = ruler.offsetHeight || window.innerHeight;
+  const large = ruler.firstElementChild?.clientHeight ?? 0;
+  const phone = width < 760 || (width <= 1000 && height >= width);
+  return { width, height, tall: Math.max(height, large), phone };
 };
