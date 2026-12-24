@@ -768,7 +768,9 @@
   }
   .live #crystal .words {
     display: block;
+    width: auto;
     padding-top: 0;
+    padding-right: 18px;
   }
   .live #crystal h2 {
     max-width: none;
