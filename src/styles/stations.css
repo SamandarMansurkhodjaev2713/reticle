@@ -577,7 +577,7 @@
   .live #kit .pass {
     left: 18px;
     right: 18px;
-    top: calc(var(--under) + 6px);
+    top: 0;
     max-width: 11.4em;
     font-size: min(8.4vw, 5.6svh);
     translate: none;

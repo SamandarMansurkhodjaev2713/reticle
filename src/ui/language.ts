@@ -68,7 +68,8 @@ function translate(from: Element, to: Element): void {
 
 function apply(page: Document, url: string | null): void {
   // first the address: relative links below are resolved against it
-  if (url) history.pushState(null, '', url);
+  // it is the same place on the page, so the new entry remembers it too
+  if (url) history.pushState(history.state, '', url);
   document.documentElement.lang = page.documentElement.lang;
   document.title = page.title;
   for (const selector of HEAD) {

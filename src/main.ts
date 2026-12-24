@@ -12,6 +12,9 @@ import { exposure, soundButtons } from './ui/sound';
 gsap.ticker.lagSmoothing(300, 100);
 
 const root = document.documentElement;
+// The outline of the focus belongs to people who move it with a key. Escape and arrows are pressed by everybody.
+window.addEventListener('pointerdown', () => root.classList.remove('keys'), true);
+window.addEventListener('keydown', (e) => e.key === 'Tab' && root.classList.add('keys'), true);
 soundButtons();
 exposure();
 product();

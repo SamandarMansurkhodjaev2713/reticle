@@ -41,6 +41,12 @@
 .request h2 {
   font-size: clamp(38px, 4.4vw, 76px);
 }
+/* one line, as wide as the fields: two would push the form's own heading under the header at the end */
+@media (min-width: 1001px) {
+  [lang='ru'] .last .request h2 {
+    font-size: clamp(38px, 3.4vw, 51px);
+  }
+}
 .request .lead {
   margin: 14px 0 22px;
 }

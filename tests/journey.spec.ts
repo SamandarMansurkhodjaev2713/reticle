@@ -276,6 +276,103 @@ test('at the very end of the page nothing lies over the small print', async ({ p
   await expect(page.locator('.foot')).toHaveCSS('opacity', '1');
 });
 
+test('a reload in the other language is still a reload in the same place', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  await page.evaluate(() => {
+    const top = document.querySelector('#mesh')?.getBoundingClientRect().top ?? 0;
+    window.scrollBy({ top: top + window.innerHeight * 0.7, behavior: 'instant' });
+  });
+  await settled(page);
+  await page.locator('.top [data-lang]').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  await settled(page);
+  const at = (): Promise<number> => page.evaluate(() => window.scrollY / window.innerHeight);
+  const before = await at();
+  await page.reload();
+  await open(page);
+  await settled(page);
+  expect(Math.abs((await at()) - before)).toBeLessThan(0.05);
+});
+
+test('a thumb that scrolls from the ring scrolls, and does not turn it', async ({ page }) => {
+  await page.goto(HOME);
+  await ready(page);
+  await settled(page);
+  const swipe = (dx: number, dy: number, end: string): Promise<number> =>
+    page.evaluate(
+      async ([dx, dy, end]) => {
+        const ring = document.querySelector('.eye .grab');
+        const at = window.scrollY;
+        const send = (type: string, x: number, y: number): boolean | undefined =>
+          ring?.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              pointerId: 1,
+              pointerType: 'touch',
+              clientX: window.innerWidth / 2 + x,
+              clientY: window.innerHeight * 0.6 + y,
+            }),
+          );
+        // the browser wants a real finger for this, and the page does not need it
+        if (ring) ring.setPointerCapture = () => undefined;
+        send('pointerdown', 0, 0);
+        for (let i = 1; i <= 6; i++) {
+          await new Promise(requestAnimationFrame);
+          send('pointermove', (dx * i) / 6, (dy * i) / 6);
+        }
+        send(end, dx, dy);
+        await new Promise((r) => setTimeout(r, 900));
+        return Math.abs(window.scrollY - at);
+      },
+      [dx, dy, end] as const,
+    );
+  expect(await swipe(4, -30, 'pointercancel')).toBe(0);
+  expect(await swipe(-90, -6, 'pointerup')).toBeGreaterThan(40);
+});
+
+test('no line of the form is ever under the header, however the visitor got to it', async ({
+  page,
+}) => {
+  await page.goto(HOME);
+  await open(page);
+  await page.evaluate(() => window.scrollTo({ top: 1e6, behavior: 'instant' }));
+  // one after another from the last, as a thumb goes back up, and the page jumps to each
+  for (const label of ['What would you run on it first?', 'Lab or company', 'Work email', 'Name']) {
+    const line = page.getByLabel(label);
+    await line.evaluate((box: HTMLElement) => {
+      const { top } = box.getBoundingClientRect();
+      window.scrollBy({ top: top - 30, behavior: 'instant' });
+      box.focus();
+    });
+    const covered = (): Promise<boolean> =>
+      line.evaluate((box) => {
+        const { x, y, width, height } = box.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) !== box;
+      });
+    await expect.poll(covered).toBe(false);
+  }
+});
+
+test('the outline of the focus is for keys: a click leaves none, Tab brings it back', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'phones have no Tab key');
+  await page.goto(HOME);
+  await open(page);
+  const opener = page.locator('.dial');
+  await opener.click();
+  await page.locator('[data-close]').click();
+  await expect(page.locator('dialog.menu')).toBeHidden();
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveCSS('outline-width', '0px');
+  await opener.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  await expect(opener).toBeFocused();
+  await expect(opener).toHaveCSS('outline-width', '3px');
+});
+
 test('the ring says it turns, until it has been turned', async ({ page }) => {
   await page.goto(HOME);
   await ready(page);

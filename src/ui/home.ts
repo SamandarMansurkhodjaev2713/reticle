@@ -15,7 +15,7 @@ import {
   spotAt,
   STATIONS,
 } from '../state/journey';
-import { INDEX, type Layout, layouts, LOWER, type View, viewNow } from '../state/layouts';
+import { INDEX, type Layout, layouts, type View, viewNow } from '../state/layouts';
 import { kept, visit } from '../state/store';
 import { $, $$, calm, onLanguage, russian } from './dom';
 import { PROGRESS, REQUEST } from './form';
@@ -39,6 +39,8 @@ const PATIENCE = 2600;
 const [NO_FILE, NO_SCENE] = [10_000, 25_000];
 /** Seconds of rest on the first screen after which the ring gives a small turn by itself, and how far. */
 const [INVITES, INVITE, NUDGE] = [[2.4, 10], 2.2, 0.19] as const;
+/** What is typed into. */
+const LINE = '.field :is(input, textarea)';
 /** One small turn there and back. */
 const rock = (t: number): number =>
   t > 0 && t < 1 ? smooth(0, 0.42, t) * (1 - smooth(0.5, 1, t)) : 0;
@@ -98,6 +100,8 @@ interface Sizes {
   readonly table: number;
   readonly columns: readonly number[];
   readonly floor: number;
+  /** Heights of the lines said between two scales. */
+  readonly lines: readonly number[];
   /** Width of the label an input carries. */
   readonly label: number;
 }
@@ -499,19 +503,13 @@ export class Home {
       this.root.style.setProperty('--col-2', `${second.x + second.r * 1.135 + 40}px`);
       this.root.style.setProperty('--under-1', `${first.y + first.r * 1.135 + 18}px`);
     }
-    // upright, words stand below the rim of the glass, and a line between two scales below both rims
+    // upright, words stand below the rim of the glass
     if (this.view.phone) {
       // large letters have more air built in above them and need more below the rim
       const air = this.view.width < 600 ? 6 : 18;
       const under = all.map((l) => l.y + l.r * 1.135 + air);
       this.words.forEach((w, i) => this.put(w, '--under', `${(under[i] ?? 0).toFixed(1)}px`));
-      this.passes.forEach((p, i) =>
-        this.put(
-          p,
-          '--under',
-          `${(Math.max(under[i] ?? 0, i < LAST - 1 ? (under[i + 1] ?? 0) : 0) + (i === 0 || i === 3 ? this.view.height * LOWER : 0)).toFixed(1)}px`,
-        ),
-      );
+      for (const p of this.passes) this.put(p, 'transform', 'none');
     }
     this.sizes = null;
   }
@@ -570,6 +568,7 @@ export class Home {
       table: table ? table.offsetTop + table.offsetHeight : 0,
       columns: table ? $$('li', table).map((c) => c.offsetLeft + c.offsetWidth / 2) : [],
       floor: (layouts(this.view)[2]?.y ?? 0) + (layouts(this.view)[2]?.r ?? 0),
+      lines: this.passes.map((p) => p.offsetHeight),
       label: Math.max(0, ...$$('.in .name', mesh).map((n) => n.offsetWidth)),
     };
     return this.sizes;
@@ -1102,6 +1101,13 @@ export class Home {
       const show = this.reveal(line, near && free, far, dt);
       if (i >= words.length) {
         this.put(line, '--show', show.toFixed(3));
+        // upright the line hangs from the rim and rides with it
+        if (this.view.phone && show > 0) {
+          const { y, r } = this.eye;
+          const lowest = this.view.height - (this.read().lines[i - words.length] ?? 0) - 16;
+          const at = Math.min(y + r * 1.135 + (this.view.width < 600 ? 16 : 30), lowest);
+          this.put(line, 'transform', `translateY(${at.toFixed(1)}px)`);
+        }
         return;
       }
       const between = show > 0 && show < 1;
@@ -1398,6 +1404,9 @@ export class Home {
       });
     });
     window.addEventListener('hashchange', (event) => {
+      // a new entry in the history has no place on it yet
+      this.marked = -1;
+      this.wake();
       // the address may already name a scale we flew past, so ask the event where the visitor was going
       const { hash } = new URL(event.newURL);
       const i = STATIONS.findIndex((s) => `#${s.id}` === hash);
@@ -1416,12 +1425,18 @@ export class Home {
       () => {
         const y = window.scrollY;
         if (Math.abs(y - from) < 6) return;
-        const inside = !this.flat && this.view.phone && y > this.lastTop;
-        this.root.classList.toggle('filling', inside && y > from);
+        const inside = this.view.phone && (this.last?.getBoundingClientRect().top ?? 1) < 0;
+        const typing = document.activeElement?.matches(LINE) ?? false;
+        this.root.classList.toggle('filling', inside && (y > from || typing));
         from = y;
       },
       { passive: true },
     );
+    // whoever comes to a line of the form by a jump or by its label sees the whole line
+    this.form?.addEventListener('focusin', (event) => {
+      if (this.view.phone && (event.target as Element).matches(LINE))
+        this.root.classList.add('filling');
+    });
   }
 
   private keys(): void {
@@ -1452,7 +1467,9 @@ export class Home {
   private grip(): void {
     const ring = $<SVGElement>('.eye .grab');
     if (!ring) return;
-    let held: { angle: number; z: number; speed: number; at: number } | null = null;
+    let held: { angle: number; z: number; speed: number; at: number; turning: boolean } | null =
+      null;
+    let from = { x: 0, y: 0 };
     const [top, bottom] = [STATIONS[0].z, STATIONS[LAST - 1]?.z ?? 0];
     const angle = (e: PointerEvent): number =>
       (Math.atan2(e.clientY - this.eye.y, e.clientX - this.eye.x) * 180) / Math.PI;
@@ -1463,13 +1480,31 @@ export class Home {
     ring.addEventListener('pointerdown', (event) => {
       if (this.flat || this.released || calm.matches || event.button > 0) return;
       event.preventDefault();
-      held = { angle: angle(event), z: scaleAt(this.where()), speed: 0, at: event.timeStamp };
+      const turning = event.pointerType !== 'touch';
+      const z = scaleAt(this.where());
+      held = { angle: angle(event), z, speed: 0, at: event.timeStamp, turning };
+      from = { x: event.clientX, y: event.clientY };
       ring.setPointerCapture(event.pointerId);
-      this.root.classList.add('held');
+      this.root.classList.toggle('held', turning);
     });
     ring.addEventListener('pointermove', (event) => {
       if (!held) return;
       const now = angle(event);
+      if (!held.turning) {
+        // On a phone the ring lies right under the thumb. Up and down the thumb scrolls the page, and the ring
+        // keeps out of it; only a finger that goes along the ring turns it.
+        const [dx, dy] = [Math.abs(event.clientX - from.x), Math.abs(event.clientY - from.y)];
+        if (Math.hypot(dx, dy) < 6) return;
+        if (dy > dx) {
+          held = null;
+          return;
+        }
+        held.turning = true;
+        held.angle = now;
+        held.at = event.timeStamp;
+        this.root.classList.add('held');
+        return;
+      }
       const step = ((((now - held.angle + 180) % 360) + 360) % 360) - 180;
       const dz = -step / DECADE;
       const dt = Math.max(0.004, (event.timeStamp - held.at) / 1000);
@@ -1483,13 +1518,16 @@ export class Home {
     });
     const drop = (event: PointerEvent): void => {
       if (!held) return;
-      const { z, speed, at } = held;
+      const { z, speed, at, turning } = held;
       held = null;
+      if (!turning) return;
       this.root.classList.remove('held');
       const pulled = this.pull;
       this.pull = 0;
       this.turned();
-      if (event.type === 'pointerup' && pulled > 0.3) {
+      // the browser took the finger for a scroll: two hands on one page would pull it apart
+      if (event.type !== 'pointerup') return;
+      if (pulled > 0.3) {
         this.go(LAST, false);
         return;
       }
