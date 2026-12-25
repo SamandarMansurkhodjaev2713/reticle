@@ -99,6 +99,8 @@ export function menu(hooks: MenuHooks): void {
       () => undefined,
     );
     if (quick || calm.matches) {
+      // the browser puts the focus on the first section by itself, and the index is already on its way there
+      gsap.killTweensOf(state, 'index');
       state.index = angle(i);
       draw();
       return shown;

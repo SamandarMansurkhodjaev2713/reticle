@@ -62,7 +62,7 @@ The cause of the one slow frame in the opening was not traced.
 
 ## Checked
 
-45 tests run in Chromium, WebKit and an emulated iPhone 13. Those that need a graphics card are skipped on GitHub and run on a Mac, the keyboard tests are skipped on the phone, and the size sweep runs on the computer only. Pinch, one-finger scroll and turning the kit were tried with simulated touches. Not checked: real phones, tilt control, screen readers by ear, Firefox.
+50 tests run in Chromium, WebKit and an emulated iPhone 13. Those that need a graphics card are skipped on GitHub and run on a Mac, the keyboard tests are skipped on the phone, and the size sweep runs on the computer only. Pinch, one-finger scroll and turning the kit were tried with simulated touches. Not checked: real phones, tilt control, screen readers by ear, Firefox.
 
 ![Eight computer screens](docs/media/desktop.jpg)
 ![Eight phone screens](docs/media/phone.jpg)

@@ -159,6 +159,52 @@ test('without WebGL the story is told in photographs', async ({ page }) => {
   expect(await violations(page)).toEqual([]);
 });
 
+test('a photograph is round in every browser and fits the window', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  for (const [width, height] of [
+    [1512, 830],
+    [1440, 780],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    for (const path of ['./?lang=en', './kit.html?lang=en']) {
+      await page.goto(path);
+      const first = page.locator('.still').first();
+      if (path.includes('kit') && width < 760) {
+        await expect(first).toBeHidden();
+        continue;
+      }
+      for (const picture of await page.locator('.still').all()) {
+        await picture.scrollIntoViewIfNeeded();
+        const box = await picture.boundingBox();
+        const inside = await picture.locator('img').boundingBox();
+        expect(Math.abs((box?.width ?? 0) - (box?.height ?? 99))).toBeLessThanOrEqual(1);
+        expect(Math.abs((inside?.width ?? 0) - (inside?.height ?? 99))).toBeLessThanOrEqual(1);
+      }
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      const top = await first.boundingBox();
+      expect((top?.y ?? 0) + (top?.height ?? 0), `${path} ${width}`).toBeLessThanOrEqual(height);
+    }
+  }
+});
+
+test('under a photograph nothing is promised that only the scene can do', async ({ page }) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+  });
+  await page.goto('./?lang=en');
+  await expect(page.locator('html')).not.toHaveClass(/live/);
+  for (const text of ['Turn the ring', 'holding the lamp', 'Across in', 'Turn the board'])
+    for (const line of await page.locator('.words').getByText(text).all())
+      await expect(line).toBeHidden();
+  await expect(page.getByText('Light crosses the whole chip')).toBeVisible();
+  // the header and the menu know which photograph is being looked at
+  await page.evaluate(() => document.querySelector('#crystal')?.scrollIntoView());
+  await expect(page.locator('[data-power]')).toHaveText('10⁻⁹');
+});
+
 test('a scene the processor would have to draw gives way to photographs', async ({ page }) => {
   await withoutCard(page);
   await page.goto('./?lang=en');

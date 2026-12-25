@@ -32,6 +32,9 @@ const corners = '<i></i><i></i><i></i><i></i>';
 /** The same place before a request and after it. */
 const either = (fresh: string, filed: string): string =>
   `<span class="fresh">${fresh}</span><span class="filed">${filed}</span>`;
+/** What is said while the picture can be turned and lit, and what is said under a photograph. */
+const moving = (live: string, flat = ''): string =>
+  `<span class="moving">${live}</span>${flat ? `<span class="flat">${flat}</span>` : ''}`;
 const mark = (href: string, text: string, short = ''): string =>
   `<a class="mark" href="${href}">${corners}<span>${text}</span>${short ? `<span class="short" aria-hidden="true">${short}</span>` : ''}</a>`;
 const still = ({ root }: Context, name: string, alt: string, eager = false): string =>
@@ -106,7 +109,7 @@ const early = (): string =>
 
 function home(c: Context): string {
   const { t } = c;
-  const pass = (text: string): string => `<p class="pass">${text}</p>`;
+  const pass = (text: string, side = ''): string => `<p class="pass${side}">${text}</p>`;
   const station = (i: number, body: string, picture: string): string =>
     `<section class="station" id="${STATIONS[i]?.id ?? ''}" data-station="${i}">${picture}<div class="words">${body}</div></section>`;
   return `<div class="eye" aria-hidden="true"><canvas></canvas><div class="poster"><img src="${c.root}stills/wafer.webp" alt="" width="200" height="200" decoding="async" style="background:url(${GLIMPSE}) 0 0/100% 100%"></div>${scale()}<div class="cross"></div><div class="bar"><i></i><span></span></div></div>${early()}
@@ -115,12 +118,12 @@ function home(c: Context): string {
 <div class="dims" aria-hidden="true"><svg><path/></svg><span>${t.waveguide.wide}</span><span>${t.waveguide.high}</span></div>
 <div class="reach" aria-hidden="true"><span>${t.kit.inFrame}</span> <b></b></div>
 <main id="main">
-${station(0, `<h1>${t.wafer.title}</h1><p class="lead">${t.wafer.lead}</p><p class="small lamp"><span class="mouse">${t.wafer.lamp}</span><span class="touch">${t.wafer.lampTouch}</span></p><p class="small filed" data-mine="${t.wafer.mine}"></p><button type="button" class="link tilt" data-tilt hidden>${t.wafer.tilt}</button>`, still(c, 'wafer', t.wafer.alt, true))}
-${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p><p class="row"><button type="button" class="mark" data-beam>${corners}<span>${t.chip.beam}</span></button></p><p class="small reply">${t.chip.reply}</p>`, pass(either(t.chip.pass, t.chip.passMine)) + still(c, 'chip', t.chip.alt))}
+${station(0, `<h1>${t.wafer.title}</h1><p class="lead">${t.wafer.lead} ${moving(t.wafer.leadTurn, t.wafer.leadScroll)}</p><p class="small lamp moving"><span class="mouse">${t.wafer.lamp}</span><span class="touch">${t.wafer.lampTouch}</span></p><p class="small filed" data-mine="${t.wafer.mine}"></p><button type="button" class="link tilt" data-tilt hidden>${t.wafer.tilt}</button>`, still(c, 'wafer', t.wafer.alt, true))}
+${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p><p class="row"><button type="button" class="mark" data-beam>${corners}<span>${t.chip.beam}</span></button></p><p class="small reply">${moving(t.chip.reply, t.chip.crossing)}</p>`, pass(t.chip.pass) + pass(either(t.chip.take, t.chip.takeMine), ' across') + still(c, 'chip', t.chip.alt))}
 ${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead"><span class="long">${t.mesh.lead}</span><span class="brief">${t.mesh.leadShort}<span class="rule">${t.mesh.leadRule}</span></span></p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg>`, pass(t.mesh.pass) + still(c, 'mesh', t.mesh.alt))}
-${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> <span class="long">${t.waveguide.note}</span><span class="brief">${t.waveguide.noteShort}</span></p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p>`, pass(t.waveguide.pass) + still(c, 'waveguide', t.waveguide.alt))}
+${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> <span class="long">${t.waveguide.note}</span><span class="brief">${t.waveguide.noteShort}</span></p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p><p class="small rival">${t.waveguide.rival}</p>`, pass(t.waveguide.pass) + still(c, 'waveguide', t.waveguide.alt))}
 ${station(4, `<h2>${t.crystal.title}</h2><p class="lead">${t.crystal.lead}</p><p class="small note">${t.crystal.note}</p>`, pass(t.crystal.pass) + still(c, 'crystal', t.crystal.alt))}
-${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead}</p><p class="row">${mark('#request', either(t.nav.request, t.nav.requested))}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, pass(t.kit.pass) + still(c, 'kit', t.kit.alt))}
+${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead} ${moving(t.kit.leadTurn)}</p><p class="row">${mark('#request', either(t.nav.request, t.nav.requested))}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, pass(t.kit.pass) + still(c, 'kit', t.kit.alt))}
 <div class="turntable" role="slider" tabindex="0" aria-label="${t.kit.turn}" aria-valuemin="-180" aria-valuemax="180" aria-valuenow="0" hidden></div>
 <section class="last" id="request">${form(c, 2)}</section>
 </main>${footer(c)}`;
@@ -137,7 +140,7 @@ function article(c: Context): string {
 <section id="calc"><h2>${d.how}</h2><p>${d.howText}</p>
 <table class="matrix"><caption>${d.matrix}</caption><tbody>${MATRIX.map((r) => `<tr>${r.map((v) => `<td>${number(t, v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
 <div class="bench">${controls(t)}${outputs(t)}</div><p>${d.check}</p></section>
-<section><h2>${d.energy}</h2><p>${d.energyText}</p><p class="small">${d.energyNote}</p></section>
+<section><h2>${d.energy}</h2><p>${d.energyText}</p><p>${d.rival} <a href="https://arxiv.org/abs/1704.04760">${d.source}</a></p><p class="small">${d.energyNote}</p></section>
 <section><h2>${d.drawn}</h2>${list(d.drawnList)}</section>
 <section><h2>${d.kit}</h2>${list(d.kitList)}<p class="row">${mark(FILES.kit, either(t.nav.request, t.nav.requested))}</p></section>
 </main>${footer(c)}`;

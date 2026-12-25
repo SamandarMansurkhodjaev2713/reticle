@@ -200,7 +200,7 @@ Asked before the release. An answer counts only if something changed because of 
 | Language              | A reload after a change of language went to the start of the section                                                               | The new entry in the history remembers the place                                                                       | Test                                                                  |
 | The form              | In Russian its heading took two lines, and at the end of the page the first was under the header                                   | One line, as wide as the fields                                                                                        | Screens                                                               |
 
-The flight from the menu and from the digits lasts up to two seconds on purpose: it crosses up to eight powers of ten, and a cut would hide the only thing the page is about. The first turn of a wheel, a key or a touch ends it on the spot.
+The flight from the menu and from the digits lasts up to a second and a half on purpose: it crosses up to eight powers of ten, and a cut would hide the only thing the page is about. The first turn of a wheel, a key or a touch ends it on the spot.
 
 ## Independent review 2
 
@@ -224,3 +224,20 @@ The flight from the menu and from the digits lasts up to two seconds on purpose:
 | 320 × 640           | The words about a and b were missing                                                   | They are back, the short half of them                                                                                           |
 | Shared link         | Messengers showed the address without a picture                                        | Each language has its own picture, 1200 × 630, and its own title and text                                                       |
 | Between scales      | Found while checking the mesh: the lines around it stood on the picture, black on dark | On a wide window they stand on a yellow plate at its edge                                                                       |
+
+## Independent review 3
+
+25 December 2026. Another first-time visitor, this time also in Safari’s engine on a computer and without WebGL.
+
+| Where                       | What was wrong                                                                                     | What changed                                                                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Safari, request page        | The ring was an egg, 608 × 677, and its lower edge was cut                                         | The picture is square and the ring takes its shape from it. A test measures both in three engines               |
+| Safari, no WebGL            | The same egg on the first screen                                                                   | The same rule, the same test                                                                                    |
+| Menu                        | The index stood at 10⁻¹ whichever section was open: the browser focuses the first line by itself   | The section you are in wins. A test compares the angle of the index with the angle of the number                |
+| Chip, on the way up         | The glass came back over the beginning of the heading                                              | The words go before it gets there. A test measures the gap between ring and text at 45 places                   |
+| Any stop between two scales | The page could fall asleep just before the next line appeared, and a phone kept an empty field     | A line that waits for its turn keeps the page awake, and lines meet end to end. A test stops at 24 joints twice |
+| Kit, on the way to the form | A stretch of the page without a word                                                               | The words about the kit stay until the form takes their place                                                   |
+| Phone, back into the dive   | “That is as deep as it goes” stood next to the counter of the flight                               | The line belongs to the atoms only                                                                              |
+| Crystal                     | The line about a flu virus was no longer true at 2 nm                                              | “Nothing left but atoms”, true from the first moment to the last                                                |
+| Waveguide                   | 0.3 pJ could not be compared with anything                                                         | Google’s first TPU, from its authors’ paper, and in the document how the figure is worked out and what it lacks |
+| No WebGL                    | The words told people to turn a ring and hold a lamp that were not there, and answered no question | The photographs have words of their own. A test looks for the wrong ones                                        |

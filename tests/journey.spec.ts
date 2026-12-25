@@ -402,6 +402,17 @@ test('a touch lets the light in and the detectors answer', async ({ page }) => {
   await expect(page.getByText('Across in 0.3 nanoseconds')).toBeVisible();
 });
 
+/** Puts the page at a place of the journey: 2.5 is half way between the third scale and the fourth. */
+const stopAt = (page: Page, stop: number): Promise<void> =>
+  page.evaluate((u) => {
+    const tops = [...document.querySelectorAll('.station')].map(
+      (s) => s.getBoundingClientRect().top + window.scrollY,
+    );
+    const next = Math.floor(u) + 1;
+    const top = (tops[next] ?? 0) + (-1.35 + (u % 1) * 1.5) * window.innerHeight;
+    window.scrollTo({ top, behavior: 'instant' });
+  }, stop);
+
 test('words are never left half faded, and one line is said between scales', async ({ page }) => {
   await page.goto(HOME);
   await ready(page);
@@ -410,20 +421,98 @@ test('words are never left half faded, and one line is said between scales', asy
     [2.55, 'waveguide'],
     [3.5, 'crystal'],
   ] as const) {
-    await page.evaluate((u) => {
-      const tops = [...document.querySelectorAll('.station')].map(
-        (s) => s.getBoundingClientRect().top + window.scrollY,
-      );
-      const next = Math.floor(u) + 1;
-      const top = (tops[next] ?? 0) + (-1.35 + (u % 1) * 1.5) * window.innerHeight;
-      window.scrollTo({ top, behavior: 'instant' });
-    }, stop);
+    await stopAt(page, stop);
     await settled(page);
     const shown = await page
       .locator('.words, .pass')
       .evaluateAll((all) => all.map((e) => Number(getComputedStyle(e).getPropertyValue('--show'))));
     expect(shown.filter((v) => v > 0 && v < 1)).toEqual([]);
-    await expect(page.locator(`#${line} .pass`)).toHaveCSS('--show', '1.000');
+    await expect(page.locator(`#${line} .pass`).first()).toHaveCSS('--show', '1.000');
+  }
+});
+
+test('there is no place to stop without words', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto(HOME);
+  await ready(page);
+  const joints = [0.2, 0.23, 0.51, 0.53, 0.78, 0.83, 1.19, 1.21, 1.23, 1.88, 1.9, 2.04, 2.07, 2.09];
+  joints.push(2.7, 2.72, 2.81, 2.83, 3.2, 3.22, 3.24, 3.67, 3.7, 3.81, 3.84);
+  // down and up again: a line leaves later than it comes, so both ways are different
+  for (const stop of [...joints, ...joints.toReversed()]) {
+    await stopAt(page, stop);
+    await settled(page);
+    const shown = await page
+      .locator('.words, .pass')
+      .evaluateAll((all) => all.map((e) => Number(getComputedStyle(e).getPropertyValue('--show'))));
+    expect.soft(shown.filter((v) => v === 1).length, `at ${stop}`).toBe(1);
+  }
+});
+
+test('the ring never covers the words beside it', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'upright the words stand below the ring');
+  test.setTimeout(150_000);
+  for (const [width, height] of [
+    [1440, 900],
+    [1024, 768],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(HOME);
+    await ready(page);
+    const stops = [0.12, 0.18, 0.7, 0.79, 0.82, 0.9, 1.1, 1.19, 2.72, 2.8, 2.9, 3.1, 3.2, 3.7, 3.8];
+    for (const stop of [...stops, ...stops.toReversed()]) {
+      await stopAt(page, stop);
+      await settled(page);
+      const deep = await page.evaluate(() => {
+        const eye = document.querySelector('.eye .ring')?.getBoundingClientRect();
+        const words = document.querySelector('.words.on');
+        if (!eye || !words) return 0;
+        const [x, y, r] = [eye.x + eye.width / 2, eye.y + eye.height / 2, eye.width / 2];
+        let most = 0;
+        for (const text of words.querySelectorAll('h1, h2, .lead, .small, .mark, .huge, .per')) {
+          const range = document.createRange();
+          range.selectNodeContents(text);
+          for (const b of range.getClientRects()) {
+            const dx = Math.max(b.left - x, x - b.right, 0);
+            const dy = Math.max(b.top - y, y - b.bottom, 0);
+            if (b.width) most = Math.max(most, r - Math.hypot(dx, dy));
+          }
+        }
+        return most;
+      });
+      expect.soft(deep, `${width}x${height} at ${stop}`).toBeLessThan(6);
+    }
+  }
+});
+
+test('the index of the menu stands at the section you are in', async ({ page }) => {
+  await page.goto(`${HOME}#mesh`);
+  await ready(page);
+  for (const [name, power] of [
+    ['Waveguide', -6],
+    ['Mesh', -4],
+    ['Crystal', -9],
+    ['Wafer', -1],
+  ] as const) {
+    await page.locator('[data-menu]').click();
+    await page.locator('.menu').getByRole('link', { name }).click();
+    await expect(page.locator('.menu')).toBeHidden();
+    await expect(page.locator(`#${name.toLowerCase()} .words`)).toHaveClass(/on/);
+    await page.locator('[data-menu]').click();
+    await page.waitForTimeout(1300);
+    // both turn about one centre: the mark and the index must point the same way
+    const apart = await page.evaluate((p) => {
+      const way = (selector: string): number => {
+        const m = new DOMMatrix(
+          getComputedStyle(document.querySelector(selector) ?? document.body).transform,
+        );
+        return (Math.atan2(m.b, m.a) * 180) / Math.PI;
+      };
+      const d = way('.wheel .index') - way('.wheel .turn') - p * -9.5;
+      return Math.abs(((d + 540) % 360) - 180);
+    }, power);
+    expect(apart, name).toBeLessThan(0.5);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu')).toBeHidden();
   }
 });
 

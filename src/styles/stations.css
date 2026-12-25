@@ -7,6 +7,8 @@
   gap: 40px 6vw;
   min-height: 100svh;
   padding: calc(var(--bar) + 24px) var(--side) 48px;
+  /* its own padding already clears the header */
+  scroll-margin-top: calc(var(--bar) * -1 - 20px);
 }
 .station:nth-of-type(even) .still {
   order: 2;
@@ -26,20 +28,23 @@
 .still {
   justify-self: center;
   width: min(100%, 74svh);
-  aspect-ratio: 1;
   padding: 5.4%;
   border-radius: 50%;
   background: var(--black);
 }
+/* the picture is square and the ring takes its shape from it: Safari disagrees about a height in per cent here */
 .still img {
   display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 50%;
   object-fit: cover;
 }
 .touch,
-.tilt {
+.tilt,
+html:not(.live) .moving,
+.live .flat {
   display: none;
 }
 .huge {
@@ -71,6 +76,10 @@
   font-size: 26px;
   line-height: 44px;
   letter-spacing: 0;
+}
+/* under a photograph the figure shares its column with everything else that is said here */
+html:not(.live) .huge {
+  font-size: clamp(96px, min(14.5vw, 27svh), 280px);
 }
 .per {
   font-size: clamp(20px, 2vw, 32px);
@@ -127,7 +136,7 @@
 }
 .outs li {
   display: grid;
-  grid-template-columns: 2em 1.6fr 1fr 1fr;
+  grid-template-columns: 2em 1.3fr 1fr 1.5fr;
   gap: 12px;
   align-items: baseline;
   padding: 8px 0;
@@ -251,6 +260,11 @@
 .live #mesh .pass {
   left: auto;
   right: var(--side);
+}
+.live .pass.across {
+  left: auto;
+  right: var(--side);
+  max-width: 4.6em;
 }
 .live #crystal .pass,
 .live #kit .pass {
@@ -476,7 +490,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding-bottom: 7svh;
+  padding-bottom: 5svh;
 }
 .live #waveguide h2 {
   font-size: min(4.2vw, 8svh);
@@ -496,6 +510,9 @@
 /* clear of the comma, which hangs below the line */
 .live #waveguide .per {
   margin-top: 5.5svh;
+}
+.live #waveguide .rival {
+  margin-top: 6px;
 }
 /* after a request the first screen is about the visitor's own chip, not about the lamp */
 .asked #wafer .lamp,
@@ -584,6 +601,7 @@
     line-height: 1.27;
   }
   .live .pass,
+  .live .pass.across,
   .live #mesh .pass,
   .live #crystal .pass,
   .live #kit .pass {
@@ -775,12 +793,17 @@
   .live #waveguide .huge {
     order: 1;
     margin: 2.2svh 0 0 -0.04em;
-    font-size: min(24vw, 12.2svh);
+    font-size: min(22vw, 11.2svh);
+  }
+  .live #waveguide .rival {
+    order: 3;
+    margin-top: 2px;
+    font-size: 16px;
   }
   .live #waveguide .per {
     order: 2;
     /* the comma hangs a fifth of the figure below the line */
-    margin-top: calc(min(24vw, 12.2svh) * 0.13);
+    margin-top: calc(min(22vw, 11.2svh) * 0.13);
   }
   /* the picture carries both dimensions, so the paragraph about them stays in the document */
   .live #waveguide .lead {
@@ -837,6 +860,7 @@
     padding-inline: 32px;
   }
   .live .pass,
+  .live .pass.across,
   .live #mesh .pass,
   .live #crystal .pass,
   .live #kit .pass {

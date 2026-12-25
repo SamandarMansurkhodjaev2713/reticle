@@ -29,7 +29,9 @@ export const en = {
   stations: ['Wafer', 'Chip', 'Mesh', 'Waveguide', 'Crystal', 'Dev kit'],
   wafer: {
     title: 'Light does the math.',
-    lead: 'A chip that multiplies by letting light interfere with itself. Turn the ring or scroll. It goes a long way in.',
+    lead: 'A chip that multiplies by letting light interfere with itself.',
+    leadTurn: 'Turn the ring or scroll. It goes a long way in.',
+    leadScroll: 'Scroll, and it gets larger every time.',
     mine: 'The die in the frame is yours: {lab}.',
     lamp: 'You are holding the lamp. Move it, and the wafer changes colour with the angle.',
     lampTouch: 'Slide a finger across the wafer: you are holding the lamp.',
@@ -37,11 +39,13 @@ export const en = {
     alt: 'A 300 mm silicon wafer lit from the side, its chips splitting the light into colours',
   },
   chip: {
-    pass: 'There are 93 whole chips here. We’ll take one.',
-    passMine: 'There are 93 whole chips here. Yours is in the frame.',
+    pass: 'There are 93 whole chips here.',
+    take: 'We’ll take one.',
+    takeMine: 'Yours is in the frame.',
     title: 'What’s on it?',
     lead: 'One laser, split into 64 channels. A modulator on each one sets an input. At the far edge, 64 detectors wait.',
     beam: 'Let the light in',
+    crossing: 'Light crosses the whole chip in 0.3 nanoseconds.',
     reply:
       'Across in 0.3 nanoseconds. It runs 3.5 billion times slower here, or you would miss it.',
     tags: ['Laser', 'Mesh', 'Detectors'],
@@ -75,13 +79,14 @@ export const en = {
     number: '0.3',
     unit: 'pJ',
     per: 'per multiply and add',
+    rival: 'Google’s first TPU takes about 0.9 pJ.',
     noteLabel: 'Note 1',
     note: 'A design target at 25 °C, 1550 nm, 5 GHz and 8 bits per input. It hasn’t been measured, because the chip hasn’t been built.',
     noteShort: 'A design target. The chip is not built yet.',
     alt: 'The end of a sawn waveguide in glass, light running along it with a thin haze of field outside',
   },
   crystal: {
-    pass: 'A little closer, and one flu virus would fill the view.',
+    pass: 'Nothing left but atoms.',
     title: 'Can it be made?',
     lead: 'Yes, on an ordinary silicon line. We only ask for smoother walls.',
     note: 'On the left, silicon: 0.543 nm from cell to cell. On the right, glass. The wall between them wanders by a few atoms, and every step scatters light.',
@@ -91,7 +96,8 @@ export const en = {
     pass: 'That is as deep as it goes. Let go of the ring.',
     inFrame: 'In view',
     title: 'Put one on your bench.',
-    lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days. Turn the board to look around it.',
+    lead: 'The chip with its laser, eight test fibres and a Python library. Yours for 90 days.',
+    leadTurn: 'Turn the board to look around it.',
     turn: 'Turn the kit',
     method: 'Read the method first',
     alt: 'The dev kit: a black board with the chip in a socket and eight yellow fibres',
@@ -155,6 +161,9 @@ export const en = {
       'We add up the laser, modulators, detectors, converters and heaters for one pass, then divide by 4,096 multiplications. The host computer isn’t counted. It comes to about 6 W for the whole chip, so a heater may spend about 1 mW at most. That’s part of the target too.',
     energyNote:
       '0.3 pJ is a design target at 25 °C, 1550 nm, 5 GHz and 8 bits per input. It hasn’t been measured, because the chip hasn’t been built.',
+    rival:
+      'For scale, take Google’s first TPU. By its authors’ own paper the chip drew 40 W when busy and peaked at 46 trillion 8-bit multiply-and-adds a second. That is about 0.9 pJ each, at best. Those watts include its memory, and our figure doesn’t. Newer chips need less, and ours exists only on paper.',
+    source: 'N. Jouppi et al., 2017, table 2',
     drawn: 'What the pictures compute, and what they don’t',
     drawnList: [
       'Colour on the wafer comes from the grating equation, per pixel, for the angle of your lamp.',

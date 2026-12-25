@@ -55,7 +55,8 @@ const CLOSE = -0.6;
  */
 const WINDOWS = [
   [0, 0.19],
-  [0.36, 0.2],
+  // coming back up the glass crosses this column, so the words go before it gets there
+  [0.2, 0.2],
   // words, buttons, handles and numbers together: only here do the strips lie where a hand can use them
   [0.11, 0.05],
   [0.29, 0.21],
@@ -64,12 +65,17 @@ const WINDOWS = [
 ] as const;
 /** Upright the glass only moves up and down over the words, so theirs is one window for all. */
 const UPRIGHT = [0.18, 0.22] as const;
-/** Lines said between two scales: from, to, and the same upright. */
+/**
+ * Lines said between two scales: from, to, and the same upright. Each begins exactly where the words
+ * before it end and lasts until the next ones begin, so nobody can stop at a place without words.
+ */
 const PASSES = [
-  [0.2, 0.5, 0.24, 0.81],
-  [1.22, 1.84, 1.24, 1.85],
-  [2.1, 2.7, 2.1, 2.81],
-  [3.24, 3.66, 3.24, 3.81],
+  // the glass crosses the page here: the line begins on one side of it and ends on the other
+  [0.19, 0.52, 0.22, 0.52],
+  [0.52, 0.8, 0.52, 0.82],
+  [1.2, 1.89, 1.22, 1.89],
+  [2.05, 2.71, 2.05, 2.82],
+  [3.21, 3.68, 3.22, 3.82],
   [4, 4, 4, 4],
 ] as const;
 /** Closer than this a text that is already shown stays, so the edge of a window never flickers. */
@@ -396,6 +402,7 @@ export class Home {
     // from here on it is an ordinary page, and the browser knows how to come back to a place on it
     history.scrollRestoration = 'auto';
     const { top } = (history.state ?? {}) as { top?: number };
+    window.addEventListener('scroll', () => this.follow(), { passive: true });
     if (location.hash === '#request') {
       this.last?.scrollIntoView({ behavior: 'instant' });
       return;
@@ -408,6 +415,15 @@ export class Home {
     if (top !== undefined && !this.touched) window.scrollTo({ top, behavior: 'instant' });
     else if (i > 0) this.jump(i);
     this.mark(i > 0 ? `#${STATIONS[i]?.id ?? ''}` : '');
+  }
+
+  /** Among photographs the header and the menu still name the scale that is being read. */
+  private follow(): void {
+    const middle = window.innerHeight / 2;
+    const i = this.sections.findLastIndex((s) => s.getBoundingClientRect().top < middle);
+    if (i < 0 || i === this.station) return;
+    this.station = i;
+    if (this.power) this.power.textContent = sup(STATIONS[i]?.power ?? 0);
   }
 
   /** The kit is a megabyte and a half and ten powers of ten away, so it loads when the page is quiet. */
@@ -628,18 +644,18 @@ export class Home {
       this.rocked = 0;
       this.wake();
     }
-    // the last leg flies by itself, so on the way to the kit the scroll only has to reach the atoms
-    const to = i === LAST ? LAST - 1 : i;
-    const decades = Math.abs(scaleAt(Math.min(from, LAST - 1)) - scaleAt(to));
-    if (calm.matches || Math.abs(from - i) < 0.01 || (i === LAST && from >= LAST - 1.02)) {
+    // the way to the kit does not lead through the atoms: it starts at the scale that is in the glass now
+    if (i === LAST && from < LAST - 1.02) this.leave();
+    if (calm.matches || Math.abs(from - i) < 0.01 || i === LAST) {
       arrive();
       return;
     }
+    const decades = Math.abs(scaleAt(Math.min(from, LAST - 1)) - scaleAt(i));
     const s = { u: Math.min(from, LAST - 1) };
     this.bound = i;
     this.travel = gsap.to(s, {
-      u: to,
-      duration: clamp(decades * 0.4, 0.9, 2.2),
+      u: i,
+      duration: clamp(decades * 0.28, 0.7, 1.5),
       ease: 'sine.inOut',
       onUpdate: () =>
         window.scrollTo({ top: scrollAt(s.u, this.view.height, this.bands), behavior: 'instant' }),
@@ -1089,7 +1105,7 @@ export class Home {
         const [from, to] = this.view.phone ? [c, d] : [a, b];
         const inside =
           i === lines.length - 1
-            ? this.strain > 0.07 && !this.released
+            ? this.strain > 0.07 && !this.released && u < LAST - 1 + 0.01
             : u > from && u < to && goal > from && goal < to && bound < 0;
         return [inside, !inside];
       }
@@ -1099,16 +1115,23 @@ export class Home {
       // on a long flight only the place it goes to speaks, and the form pushes the last words out
       const barred =
         (bound >= 0 && bound !== i) ||
-        (i === LAST && past > 0.12) ||
+        (i === LAST && past > (this.view.phone ? 0.12 : 0.45)) ||
         (i === LAST - 1 && this.strain > 0.06);
       // nothing is said about a place the journey only rushes through
       const stays = goal > i - before - 0.12 && goal < i + after + 0.12;
       return [outside <= 0 && !barred && stays, outside > SLACK || barred];
     });
+    let waiting = false;
+    // beside the board the form is one more text in the same column
+    const texts = this.form && !this.view.phone ? [...lines, this.form] : lines;
     lines.forEach((line, i) => {
       const [near, far] = wanted[i] ?? [false, true];
       // one text at a time: the next begins when the last one has gone
-      const free = lines.every((other) => other === line || !this.shown.get(other)?.now);
+      const others = texts.filter((other) => other !== line && this.shown.get(other)?.now);
+      const free = others.length === 0;
+      // waiting for a line on its way out is a reason to draw the next frame too, or the page would fall
+      // asleep the moment the last word has gone
+      if (near && !free && others.every((other) => !this.shown.get(other)?.on)) waiting = true;
       const show = this.reveal(line, near && free, far, dt);
       if (i >= words.length) {
         this.put(line, '--show', show.toFixed(3));
@@ -1131,15 +1154,13 @@ export class Home {
       this.put(line, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
       this.put(line, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
     });
-    // waiting for a line that is on its way out is a reason to draw the next frame too
-    const leaving = lines.some((line) => {
-      const state = this.shown.get(line);
-      return state !== undefined && !state.on && state.now > 0;
-    });
-    if (leaving) this.fading = true;
+    if (waiting) this.fading = true;
 
     if (this.form && !this.view.phone) {
-      const show = this.reveal(this.form, past > 0.5, past < 0.42, dt);
+      // the words about the kit and the form share one column, and one follows the other without a pause
+      const said = this.shown.get(words[LAST] ?? this.form)?.now;
+      if (past > 0.45 && said) this.fading = true;
+      const show = this.reveal(this.form, past > 0.45 && !said, past < 0.42, dt);
       this.form.classList.toggle('on', show > 0.5);
       this.put(this.form, '--show', show.toFixed(3));
       this.put(this.foot, '--show', show.toFixed(3));
