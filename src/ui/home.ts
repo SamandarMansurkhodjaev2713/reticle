@@ -56,20 +56,19 @@ const CLOSE = -0.6;
 const WINDOWS = [
   [0, 0.19],
   [0.36, 0.2],
-  [0.44, 0.42],
+  // words, buttons, handles and numbers together: only here do the strips lie where a hand can use them
+  [0.11, 0.05],
   [0.29, 0.21],
   [0.32, 0.06],
   [0.05, 0],
 ] as const;
-/** What lies on the strips of the mesh: between these two the strips are where a hand can use them. */
-const STRIPS = [0.12, 0.09] as const;
 /** Upright the glass only moves up and down over the words, so theirs is one window for all. */
 const UPRIGHT = [0.18, 0.22] as const;
 /** Lines said between two scales: from, to, and the same upright. */
 const PASSES = [
   [0.2, 0.5, 0.24, 0.81],
-  [1.22, 1.52, 1.24, 1.81],
-  [2.44, 2.7, 2.24, 2.81],
+  [1.22, 1.84, 1.24, 1.85],
+  [2.1, 2.7, 2.1, 2.81],
   [3.24, 3.66, 3.24, 3.81],
   [4, 4, 4, 4],
 ] as const;
@@ -104,6 +103,8 @@ interface Sizes {
   readonly lines: readonly number[];
   /** Width of the label an input carries. */
   readonly label: number;
+  /** Upright, where the middle of the fibre ends goes once a request is filed: under its last line. */
+  readonly ports: number;
 }
 
 interface Eye {
@@ -124,7 +125,6 @@ export class Home {
   private readonly root = document.documentElement;
   private readonly poster = $('.poster');
   private readonly picture = $<HTMLImageElement>('.poster img');
-  private readonly outputs = $('#mesh .outs');
   private readonly ring = $('.eye .ring');
   private readonly numbers = $<SVGElement>('.eye .turn');
   private readonly index = $<SVGElement>('.eye .index');
@@ -219,6 +219,8 @@ export class Home {
   private pointedAt = 0;
   /** One die on the wafer is the visitor's own, 0 to 1. */
   private mine = Number(this.root.classList.contains('asked'));
+  /** 1 while the answer to a request stands in place of the form. */
+  private sent = Number(this.root.classList.contains('sent'));
   private readonly pointer = { x: 0, y: 0 };
   private readonly turn = { x: 0, y: 0, vx: 0 };
   /** Fibres alight, 0 to 8: two for every line of the form that is in order. */
@@ -496,6 +498,7 @@ export class Home {
     this.approach = this.view.height * (this.view.phone ? 1 : APPROACH);
     const lead = this.view.phone ? 0 : this.approach;
     this.lastTop = (this.last?.getBoundingClientRect().top ?? 0) + y + lead;
+    this.put(this.root, '--foot', `${this.foot?.offsetHeight ?? 0}px`);
     const all = layouts(this.view);
     const [first, second] = [all[0], all[1]];
     if (first && second) {
@@ -570,6 +573,11 @@ export class Home {
       floor: (layouts(this.view)[2]?.y ?? 0) + (layouts(this.view)[2]?.r ?? 0),
       lines: this.passes.map((p) => p.offsetHeight),
       label: Math.max(0, ...$$('.in .name', mesh).map((n) => n.offsetWidth)),
+      ports: mix(
+        (this.form?.offsetTop ?? 0) + (this.form?.offsetHeight ?? 0),
+        this.view.height - (this.foot?.offsetHeight ?? 0),
+        0.62,
+      ),
     };
     return this.sizes;
   }
@@ -709,6 +717,7 @@ export class Home {
     pointer.x = approach(pointer.x, aim.x + dx * this.sway, dt, 0.16);
     pointer.y = approach(pointer.y, aim.y + dy * this.sway * 0.7, dt, 0.16);
     this.mine = approach(this.mine, Number(this.root.classList.contains('asked')), dt, 0.3);
+    this.sent = approach(this.sent, Number(this.root.classList.contains('sent')), dt, 0.3);
     turn.x += turn.vx * dt;
     turn.vx = Math.abs(turn.vx) < 0.01 ? 0 : turn.vx * Math.exp(-dt / 0.35);
     this.lit = approach(this.lit, this.litGoal, dt, 0.25);
@@ -961,6 +970,8 @@ export class Home {
           lit: this.lit,
           hush: this.hush,
           mine: this.mine,
+          sent: this.sent,
+          ports: this.read().ports,
         },
         passes,
       );
@@ -1083,7 +1094,7 @@ export class Home {
         return [inside, !inside];
       }
       const upright = this.view.phone && i < LAST - 1;
-      const [before, after] = (upright ? UPRIGHT : WINDOWS[i]) ?? [0, 0];
+      const [before, after] = (upright && i !== 2 ? UPRIGHT : WINDOWS[i]) ?? [0, 0];
       const outside = Math.max(i - before - u, u - i - after);
       // on a long flight only the place it goes to speaks, and the form pushes the last words out
       const barred =
@@ -1115,6 +1126,7 @@ export class Home {
       // exactly when they are being read. On the mesh they stand on plates, exposed by a mask, see stations.css.
       const soft = i === 2 || !between ? 0 : (1 - show) * (this.view.phone ? 9 : 14);
       line.classList.toggle('on', show > 0.5);
+      if (i === 2) line.classList.toggle('near', show > 0);
       this.put(line, '--show', show.toFixed(3));
       this.put(line, 'will-change', between || soft > 0 ? 'opacity, filter' : 'auto');
       this.put(line, 'filter', soft > 0.05 ? `blur(${soft.toFixed(1)}px)` : 'none');
@@ -1131,15 +1143,6 @@ export class Home {
       this.form.classList.toggle('on', show > 0.5);
       this.put(this.form, '--show', show.toFixed(3));
       this.put(this.foot, '--show', show.toFixed(3));
-    }
-
-    // on the mesh the heading speaks for the whole picture, and the rest waits for the strips to be in place
-    const strips = this.outputs;
-    if (strips) {
-      const off = this.view.phone ? 0 : Math.max(2 - STRIPS[0] - u, u - 2 - STRIPS[1]);
-      const near = this.reveal(strips, off <= 0 && (bound < 0 || bound === 2), off > SLACK, dt);
-      this.put(words[2], '--near', near.toFixed(3));
-      words[2]?.classList.toggle('near', near > 0);
     }
 
     // names and dimensions belong to a picture that has arrived
@@ -1269,10 +1272,6 @@ export class Home {
     const { enter: ends } = scene.rails(shot);
     const names = scene.crossing(shot, floor - 66, -1);
     const starts = scene.crossing(shot, floor - 92, -1);
-    // the handles belong to the scale they were made for: once the picture grows, they let go of it
-    const held = 1 - smooth(0.05, 0.12, Math.abs(this.u - 2));
-    this.put(mesh, '--held', held.toFixed(3));
-    mesh.classList.toggle('loose', held < 0.5);
     // on a narrow screen the strips run closer than two labels are wide, so the labels step aside
     const apart = Math.max(0, label + 10 - ((names[1]?.x ?? 0) - (names[0]?.x ?? 0))) / 2;
     this.inputs.forEach((input, i) => {
@@ -1348,6 +1347,8 @@ export class Home {
     for (const part of [...this.tags, ...$$('.head, .outs, .play, .note', this.words[2])])
       watch.observe(part);
     onLanguage(() => {
+      // the header was written anew, with the power of the first scale in it
+      this.shownPower = Number.NaN;
       this.remeasure();
       this.wake(100);
     });

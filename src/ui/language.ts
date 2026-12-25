@@ -144,19 +144,20 @@ function plates(): HTMLElement {
 
 let running: ViewTransition | null = null;
 
+const cyrillic = (): Promise<unknown> =>
+  Promise.all(
+    [
+      '900 40px Dela',
+      '500 19px Commissioner',
+      '600 19px Commissioner',
+      '800 19px Commissioner',
+    ].map((font) => document.fonts.load(font, 'Ж')),
+  ).catch(() => undefined);
+
 async function change(url: string, push: boolean): Promise<void> {
   const page = await fetchPage(url);
-  if (page.documentElement.lang === 'ru') {
-    // otherwise the first Russian frame would be set in a spare font
-    await Promise.all(
-      [
-        '900 40px Dela',
-        '500 19px Commissioner',
-        '600 19px Commissioner',
-        '800 19px Commissioner',
-      ].map((font) => document.fonts.load(font, 'Ж')),
-    ).catch(() => undefined);
-  }
+  // otherwise the first Russian frame would be set in a spare font
+  if (page.documentElement.lang === 'ru') await cyrillic();
   const target = push ? url : null;
   if (calm.matches) {
     apply(page, target);
@@ -201,7 +202,10 @@ export function language(): void {
   const links = $$<HTMLAnchorElement>('[data-lang]');
   const warm = (): void => {
     const link = links[0];
-    if (link) fetchPage(link.href).catch(() => undefined);
+    if (!link) return;
+    fetchPage(link.href).catch(() => undefined);
+    // by the time somebody presses, everything the other language needs is here
+    if (!russian()) void cyrillic();
   };
   for (const link of links) {
     link.addEventListener('pointerenter', warm);

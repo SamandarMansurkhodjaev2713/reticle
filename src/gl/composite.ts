@@ -55,17 +55,31 @@ vec3 develop(vec3 x){
   return mix(12.92*y,1.055*pow(max(y,vec3(0.0)),vec3(1.0/2.4))-0.055,step(0.0031308,y));
 }`;
 
+/**
+ * A still frame is many faint pictures added up in eight bits. Rounded one by one they would all round
+ * the same way and leave steps like the rings of a tree. Each picture gets its own share of one step,
+ * so the sum is exact, and the last fraction becomes grain too fine to see.
+ */
+const ROUNDED = /* glsl */ `
+uniform vec2 uTurnOf;
+float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
+vec4 rounded(vec4 c){
+  vec4 n=fract(grain(gl_FragCoord.xy)+vec4(0.0,0.31,0.67,0.0));
+  return max(c+(uTurnOf.x+n*uTurnOf.y-0.4995)/255.0,0.0);
+}`;
+
 /** The kit on the page: drawn before the eyepiece, so both can share one large render target. */
 export const BENCH_FRAGMENT = /* glsl */ `
 precision highp float;
 uniform sampler2D uEye;
 uniform vec2 uSize; uniform vec4 uMap; uniform float uShare;
 out vec4 o;
+${ROUNDED}
 ${DEVELOP}
 ${RELEASE}
 void main(){
   vec4 b=texture(uEye,(gl_FragCoord.xy*uMap.xy+uMap.zw)/uSize);
-  o=vec4(develop(stretch(b.rgb/max(b.a,1e-3)))*b.a,b.a)*uShare;
+  o=rounded(vec4(develop(stretch(b.rgb/max(b.a,1e-3)))*b.a,b.a)*uShare);
 }`;
 
 /** Second pass: smooths the grain the spiral leaves, then puts the eyepiece on the page. */
@@ -75,7 +89,7 @@ uniform sampler2D uSoft;
 uniform vec2 uSize,uFit,uPage,uLamp; uniform vec4 uCircle,uMap;
 uniform float uOpen,uBlur,uBarrel,uSpin,uExpose,uFlash,uShare,uRush,uNoise,uScan,uCell; uniform vec2 uAxis;
 out vec4 o;
-float grain(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715)))); }
+${ROUNDED}
 float count(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 /** An electron microscope counts electrons. Where few come back the picture is grainy, and no two lines count alike. */
 vec3 counted(vec3 p,vec2 at){
@@ -175,10 +189,10 @@ void main(){
       if(uNoise>0.0) p=counted(p,at);
       // the wall of the barrel shades the rim of the field
       p*=mix(1.0-0.66*smoothstep(0.80,1.0,r/R),1.0,uOpen);
-      p=develop(p)+(grain(at+17.0)-0.5)/255.0*1.6;
+      p=develop(p);
       c=mix(c,p,glass);
     }
     o=vec4(mix(o.rgb,c,body),mix(o.a,1.0,body));
   }
-  o*=uShare;
+  o=rounded(o*uShare);
 }`;

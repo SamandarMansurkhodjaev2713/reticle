@@ -236,7 +236,7 @@ test.describe('without JavaScript', () => {
   test.use({ javaScriptEnabled: false });
   test('everything can be read', async ({ page }) => {
     await page.goto('ru/');
-    for (const title of ['Считает свет.', 'Как свет считает?', 'Поставьте себе на стол.']) {
+    for (const title of ['Считает сам свет.', 'Как свет считает?', 'Поставьте себе на стол.']) {
       await expect(page.getByRole('heading', { name: title })).toBeVisible();
     }
   });

@@ -201,3 +201,26 @@ Asked before the release. An answer counts only if something changed because of 
 | The form              | In Russian its heading took two lines, and at the end of the page the first was under the header                                   | One line, as wide as the fields                                                                                        | Screens                                                               |
 
 The flight from the menu and from the digits lasts up to two seconds on purpose: it crosses up to eight powers of ten, and a cut would hide the only thing the page is about. The first turn of a wheel, a key or a touch ends it on the spot.
+
+## Independent review 2
+
+25 December 2026. Someone who had not seen the site before went through it at 1512 × 830, 1440 × 780, 768 × 1024, 390 × 844 and 320 × 640, in Chromium and WebKit.
+
+| Where               | What was wrong                                                                         | What changed                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Phone, Safari       | The numbers of the scale had come off the ring                                         | Turned numbers are elements of their own. A test measures every number against its mark at four widths                          |
+| Menu                | The arrows showed no key to the first and the last scale                               | They lead to both ends                                                                                                          |
+| The mesh            | “Drag a and b” and the buttons were on the screen without the handles and the numbers  | One window for all of them. Before and after it a single line is said                                                           |
+| The mesh            | What is multiplied by what was not clear                                               | The text says it: the light multiplies a and b by the table                                                                     |
+| The mesh            | With a calculator, y₂ came to −0.26 and the page said −0.25                            | The six angles were solved again so that the shown numbers of the table are the whole numbers. A test does the sum              |
+| The waveguide       | The side wall was blotched like charred wood                                           | A smooth dark wall with fine straight grooves; the light comes through along them                                               |
+| Phone, request sent | More than half of the window was empty                                                 | The eight fibres the visitor lit come up under the answer, as they stand beside it on a computer                                |
+| Request sent        | The light of the fibres lay on the table in steps, like rings of a tree                | A still frame is many faint pictures added up in eight bits, and all rounded the same way. Each now has its own share of a step |
+| Language            | A change of language on the mesh put 10⁻¹ into the header                              | The power is written again                                                                                                      |
+| Russian             | “Считает свет” could be read two ways, and Latin letters stood out among Cyrillic ones | “Считает сам свет”. Latin letters and digits are set to the height of the Cyrillic beside them                                  |
+| Menu                | The hint named digits 1 to 6, and the lines have no numbers                            | “Turn the ring, or pick a line”                                                                                                 |
+| 404                 | It never said that the page does not exist                                             | It does                                                                                                                         |
+| Tablet held upright | The form kept to the left                                                              | It takes the width of the page, labels beside their fields                                                                      |
+| 320 × 640           | The words about a and b were missing                                                   | They are back, the short half of them                                                                                           |
+| Shared link         | Messengers showed the address without a picture                                        | Each language has its own picture, 1200 × 630, and its own title and text                                                       |
+| Between scales      | Found while checking the mesh: the lines around it stood on the picture, black on dark | On a wide window they stand on a yellow plate at its edge                                                                       |

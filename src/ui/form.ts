@@ -105,6 +105,7 @@ export function request(): void {
   const flip = (sent: boolean): void => {
     ask.hidden = sent;
     done.hidden = !sent;
+    document.documentElement.classList.toggle('sent', sent);
   };
 
   const address = (): void => {

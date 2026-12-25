@@ -4,7 +4,7 @@
 
 **Law.** Everything is a picture through one lens. It has a scale, a focus and a lamp. A section never slides or fades up: the scale changes and focus follows. Yellow is the light of the room and the paper of the page. Colour inside the eyepiece belongs to matter: grey-blue silicon, interference in the oxide, gold heaters. Nothing glows unless a formula in the code made it bright.
 
-**Main scene.** At 10⁻⁴ m the eyepiece opens to the whole window, once. Two inputs sit on their own waveguides. Drag them and a complex wave runs through six interferometers. At the end of every strip stands its row of the table, 0.93a + 0.12b, and two results: what the light gave, and what ordinary arithmetic gives. Cancel output 1 and watch one strip go dark.
+**Main scene.** At 10⁻⁴ m the eyepiece opens to the whole window, once. Two inputs sit on their own waveguides. Drag them and a complex wave runs through six interferometers. At the end of every strip stands its row of the table, 0.96a + 0.12b, and two results: what the light gave, and what ordinary arithmetic gives. Cancel output 1 and watch one strip go dark.
 
 **The event.** You turn the ring down to the atoms, let go, and a hundred million times of distance leave through the glass in two seconds: atoms, the wall, the strip, the mesh, the chip, its socket, and the board is on your desk. One camera, one bearing, no cut. The last frame of the flight is the first frame of the kit.
 

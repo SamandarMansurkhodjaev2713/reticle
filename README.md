@@ -45,25 +45,24 @@ More: [direction](docs/DIRECTION.md), [motion and video memory](docs/MOTION.md),
 
 ## Measured
 
-23 December 2026, production build from `vite preview`, headed Chromium on an Apple silicon Mac. The phone column is the same Mac with a 390 × 844 screen, processor slowed four times and a simulated 4G network. No real phone was tested.
+25 December 2026, the published site, headed Chromium on an Apple silicon Mac with a 120 Hz screen. The phone column is the same Mac with a 390 × 844 screen and the processor slowed four times. No real phone was tested. Sizes are of the current build, times of the release before it.
 
-|                               | Computer     | Phone, simulated |
-| ----------------------------- | ------------ | ---------------- |
-| Start script, gzip            | 37 KB        | 37 KB            |
-| 3D chunk, gzip                | 178 KB       | 178 KB           |
-| Loaded by the `load` event    | 237 KB       | 141 KB           |
-| Everything, kit included      | 2.3 MB       | 2.3 MB           |
-| Largest paint                 | 0.11 s       | 1.02 s           |
-| Layout shift                  | 0            | 0.0006           |
-| Scroll through the whole dive | 117 fps      | 119 fps          |
-| 95% of frames under           | 8.9 ms       | 9.9 ms           |
-| Slowest frame                 | 250 ms, once | 42 ms            |
+|                                   | Computer     | Phone, simulated |
+| --------------------------------- | ------------ | ---------------- |
+| Start script, gzip                | 50 KB        | 50 KB            |
+| 3D chunk, gzip                    | 201 KB       | 201 KB           |
+| Scroll, 95% of frames under       | 9.3 ms       | 10.2 ms          |
+| Scroll, slowest frame             | 25.7 ms      | 18.3 ms          |
+| Menu, slowest frame               | 9.3 ms       | 49.8 ms          |
+| Change of language, slowest frame | 25 ms        | 107 ms           |
+| Opening, 95% of frames under      | 9 ms         | 10.1 ms          |
+| Opening, slowest frame            | 291 ms, once | 478 ms, once     |
 
-The slow frame on the computer appeared in one of the runs with the measuring script; its cause was not found. Largest paint on the computer was taken before scrolling, because scripted scrolling makes the browser count later headings too.
+The cause of the one slow frame in the opening was not traced.
 
 ## Checked
 
-58 tests pass in Chromium, WebKit and an emulated iPhone 13; the keyboard test is skipped on the phone, and the size sweep runs on the computer only. Pinch, one-finger scroll and turning the kit were tried with simulated touches. Not checked: real phones, tilt control, screen readers by ear, Firefox.
+45 tests run in Chromium, WebKit and an emulated iPhone 13. Those that need a graphics card are skipped on GitHub and run on a Mac, the keyboard tests are skipped on the phone, and the size sweep runs on the computer only. Pinch, one-finger scroll and turning the kit were tried with simulated touches. Not checked: real phones, tilt control, screen readers by ear, Firefox.
 
 ![Eight computer screens](docs/media/desktop.jpg)
 ![Eight phone screens](docs/media/phone.jpg)

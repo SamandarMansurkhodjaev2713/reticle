@@ -150,8 +150,8 @@ test('the table on the screen gives the numbers beside it', async ({ page }) => 
   expect(rows).toHaveLength(4);
   for (const { terms, sum } of rows) {
     const [a = NaN, b = NaN] = terms;
-    // two digits are shown, so the last one may differ by rounding
-    expect(Math.abs(a * 0.8 + b * 0.35 - sum)).toBeLessThan(0.012);
+    // whoever takes a calculator to the page gets the number on the page
+    expect(Math.abs(a * 0.8 + b * 0.35 - sum)).toBeLessThan(0.00501);
   }
 });
 
@@ -357,6 +357,7 @@ test('no line of the form is ever under the header, however the visitor got to i
 test('the outline of the focus is for keys: a click leaves none, Tab brings it back', async ({
   page,
   isMobile,
+  browserName,
 }) => {
   test.skip(isMobile, 'phones have no Tab key');
   await page.goto(HOME);
@@ -367,8 +368,10 @@ test('the outline of the focus is for keys: a click leaves none, Tab brings it b
   await expect(page.locator('dialog.menu')).toBeHidden();
   await expect(opener).toBeFocused();
   await expect(opener).toHaveCSS('outline-width', '0px');
-  await opener.press('Tab');
-  await page.keyboard.press('Shift+Tab');
+  // Safari moves between buttons with Option and Tab unless a system setting says otherwise
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await opener.press(tab);
+  await page.keyboard.press(`Shift+${tab}`);
   await expect(opener).toBeFocused();
   await expect(opener).toHaveCSS('outline-width', '3px');
 });
@@ -438,7 +441,7 @@ test('languages keep the place and the choice', async ({ page }) => {
   const link = page.locator('a.lang[lang=ru]').first();
   await page.goto(new URL((await link.getAttribute('href')) ?? '', page.url()).href);
   await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reticle документом');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Reticle текстом');
 });
 
 test('the language changes in place: same scene, same answers, and Back works', async ({

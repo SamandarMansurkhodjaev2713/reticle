@@ -19,7 +19,7 @@ export const en = {
     requestedShort: 'Request',
     scales: 'Scales',
     close: 'Close',
-    menuHint: 'Turn the ring, or press 1 to 6',
+    menuHint: 'Turn the ring, or pick a line',
     home: 'Reticle, to the wafer',
     sound: 'Sound',
     soundOn: 'Sound on',
@@ -50,8 +50,9 @@ export const en = {
   mesh: {
     pass: '64 inputs. 4096 multiplications in one pass of light.',
     title: 'How does light compute?',
-    lead: 'The mesh holds a table of numbers. Drag a and b, and light multiplies it by them.',
-    leadShort: 'Drag a and b. Light does the rest.',
+    lead: 'The mesh holds a table of numbers. Drag a and b: light multiplies them by the table.',
+    leadShort: 'Drag a and b',
+    leadRule: ': light multiplies by a table.',
     a: 'Input a',
     b: 'Input b',
     cancel: 'Cancel output 1',
@@ -68,7 +69,7 @@ export const en = {
   waveguide: {
     wide: '450 nm',
     high: '220 nm',
-    pass: 'A human hair wouldn’t fit in here any more.',
+    pass: 'From here on, not even a hair would fit.',
     title: 'Why is it efficient?',
     lead: 'A strip of silicon 450 nm wide guides the light. It multiplies on the way, and nothing has to switch.',
     number: '0.3',
@@ -145,7 +146,7 @@ export const en = {
       'A scanner prints a field of up to 26 × 33 mm in one go, and this die takes its full width. That field is called a reticle.',
     how: 'How the multiplication works',
     howText:
-      'Every output is a row of the table times the inputs: y₁ = 0.93a + 0.12b, and so on. The other two inputs are left dark here. An interferometer splits two beams, delays one and joins them again. For the two amplitudes that’s a rotation by an angle θ. Six rotations in four columns give any 4 × 4 orthogonal matrix, up to the signs of its rows.',
+      'Every output is a row of the table times the inputs: y₁ = 0.96a + 0.12b, and so on. The other two inputs are left dark here. An interferometer splits two beams, delays one and joins them again. For the two amplitudes that’s a rotation by an angle θ. Six rotations in four columns give any 4 × 4 orthogonal matrix, up to the signs of its rows.',
     matrix: 'The matrix set on this mesh',
     check:
       'Light is followed through couplers and phase shifters as a complex wave. Arithmetic multiplies by the finished matrix. They’re separate code and should agree.',
@@ -173,7 +174,7 @@ export const en = {
   },
   lost: {
     title: 'Out of focus.',
-    lead: 'There’s nothing at this scale.',
+    lead: 'There’s no such page, at any scale.',
     back: 'Back to the wafer',
     focus: 'Focus',
   },

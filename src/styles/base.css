@@ -5,6 +5,15 @@
   font-stretch: 75% 125%;
   font-display: swap;
 }
+/* Beside Commissioner the same letters look a size too large and a shade too wide. */
+@font-face {
+  font-family: 'Mona beside Cyrillic';
+  src: url('/fonts/mona.woff2') format('woff2');
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+  size-adjust: 96.5%;
+}
 @font-face {
   font-family: Commissioner;
   src: url('/fonts/comm-500.woff2') format('woff2');
@@ -39,7 +48,11 @@
   --side: clamp(16px, 2.5vw, 44px);
   --bar: 76px;
   --snap: cubic-bezier(0.16, 1, 0.3, 1);
+  --text: Mona, Commissioner, 'Helvetica Neue', Arial, sans-serif;
   color-scheme: light;
+}
+:root[lang='ru'] {
+  --text: 'Mona beside Cyrillic', Commissioner, 'Helvetica Neue', Arial, sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -53,12 +66,7 @@ html {
 body {
   margin: 0;
   color: var(--black);
-  font:
-    500 19px/1.42 Mona,
-    Commissioner,
-    'Helvetica Neue',
-    Arial,
-    sans-serif;
+  font: 500 19px/1.42 var(--text);
   overflow-x: clip;
 }
 /* Not on body itself: minified, it would land before `font`, which resets it. */
@@ -171,11 +179,7 @@ sub {
   border: 0;
   background: none;
   color: inherit;
-  font:
-    700 1em/1.3 Mona,
-    Commissioner,
-    Arial,
-    sans-serif;
+  font: 700 1em/1.3 var(--text);
   text-align: left;
   text-decoration: none;
   cursor: pointer;
@@ -233,11 +237,7 @@ sub {
   color: var(--black);
   isolation: isolate;
   overflow: clip;
-  font:
-    800 19px/1.1 Mona,
-    Commissioner,
-    Arial,
-    sans-serif;
+  font: 800 19px/1.1 var(--text);
   font-stretch: var(--wide);
   text-decoration: none;
   cursor: pointer;
@@ -425,11 +425,7 @@ html:not([data-page='home']) .top {
   border: 0;
   background: none;
   color: inherit;
-  font:
-    700 19px/1 Mona,
-    Commissioner,
-    Arial,
-    sans-serif;
+  font: 700 19px/1 var(--text);
   cursor: pointer;
 }
 html:not(.js) .hear {
@@ -495,11 +491,7 @@ html:not(.js) .hear {
   border: 0;
   background: none;
   color: inherit;
-  font:
-    700 19px/1 Mona,
-    Commissioner,
-    Arial,
-    sans-serif;
+  font: 700 19px/1 var(--text);
   cursor: pointer;
 }
 .dial svg {

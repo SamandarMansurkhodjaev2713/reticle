@@ -31,6 +31,9 @@ const PORTS = {
   z: -1.06,
 } as const;
 
+/** The same upright, under the answer to a request: all eight across the window, their light towards the reader. */
+const UPRIGHT_PORTS = { target: PORTS.target, azimuth: -1.2, elevation: 0.32, z: -0.97 } as const;
+
 function dive(z: number): readonly [number, number] {
   const n = DIVE.length;
   let i = DIVE.findIndex((k) => z >= k[0]);
@@ -96,6 +99,9 @@ export interface Moment {
   readonly dim: number;
   /** 1 when one die on the wafer belongs to the visitor. */
   readonly mine: number;
+  /** 1 while the answer to a request stands in place of the form, and where it leaves room upright, CSS pixels. */
+  readonly sent: number;
+  readonly ports: number;
   /** 1 while the picture moves and every electron counts, 0 once it has been counted for a while. */
   readonly hush: number;
   /** How much the picture grows or shrinks while the shutter is open, as a share of itself. */
@@ -125,11 +131,13 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
   const over = mix(0.96, 0.62, smooth(-2.4, -3.7, z));
   const sway = view.phone ? 0.05 : 0.09;
   // Beside the form the camera comes round to the fibre ends, close enough to see which are lit.
-  const near = view.phone ? 0 : smooth(0, 0.8, m.past);
+  // Upright the form covers the board, and only the answer leaves room for it again.
+  const near = view.phone ? (m.sent > 0 ? smooth(0.08, 0.85, m.past) : 0) : smooth(0, 0.8, m.past);
+  const ports = view.phone ? UPRIGHT_PORTS : PORTS;
   const benchPose: Pose = {
-    target: PORTS.target.clone().multiplyScalar(near),
-    azimuth: mix(bench0.azimuth, PORTS.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
-    elevation: mix(bench0.elevation, PORTS.elevation, near) + m.turn.y * (1 - near),
+    target: ports.target.clone().multiplyScalar(near),
+    azimuth: mix(bench0.azimuth, ports.azimuth, near) + m.turn.x + m.pointer.x * 0.04,
+    elevation: mix(bench0.elevation, ports.elevation, near) + m.turn.y * (1 - near),
   };
   const pose: Pose = {
     target: lookAt(z, cut),
@@ -144,11 +152,15 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     // Let go: the glass opens past the edges of the window, and everything seen so far leaves through
     // it in one move. The last frame of the flight and the kit on the page are the same picture.
     // upright the form comes up from below; the board waits for it, so no empty page opens between them
-    const lifted = view.phone ? 0.88 * m.past ** 1.5 * view.height : 0;
+    const lifted = view.phone && m.sent === 0 ? 0.88 * m.past ** 1.5 * view.height : 0;
+    // under the answer it comes up from below, once
+    const berth = view.phone
+      ? [view.width * 0.465, m.ports + (1 - m.sent) * view.height * 0.4]
+      : [Math.max(view.width * 0.72, 670 + view.height * 0.22), view.height * 0.66];
     const t = smooth(0.02, 0.9, f);
     const [sx, sy] = [
-      mix(home.sx, Math.max(view.width * 0.72, 670 + view.height * 0.22), near),
-      mix(home.sy, view.height * 0.66, near) - lifted,
+      mix(home.sx, berth[0] ?? 0, near),
+      mix(home.sy, berth[1] ?? 0, near) - lifted,
     ];
     // Going back, the glass is put on the board again and the whole dive happens inside it.
     const put = view.phone ? 0 : (1 - m.wide) * smooth(0.35, 0.95, f);
@@ -168,7 +180,7 @@ export function compose(view: View, m: Moment, cut: Vector3): Shot {
     if (f > off - 0.03) {
       bench = {
         pose: f > 0.9 ? benchPose : pose,
-        z: mix(z, PORTS.z, near),
+        z: mix(z, ports.z, near),
         lit: m.lit,
         fade: mix(smooth(off - 0.03, off + 0.1, f), 1, m.wide),
         eye: { ...home, sx: eye.sx, sy: eye.sy, sr: eye.sr, open: 0 },

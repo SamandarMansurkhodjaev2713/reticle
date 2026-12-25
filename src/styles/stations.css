@@ -256,6 +256,22 @@
 .live #kit .pass {
   max-width: 8.6em;
 }
+/* Before and after the mesh the picture fills the window, so there the line stands on a plate at its edge. */
+@media (min-width: 1001px), (min-width: 760px) and (orientation: landscape) {
+  .live :is(#mesh, #waveguide) .pass {
+    left: 0;
+    padding: 16px 30px 20px var(--side);
+    max-width: calc(7.4em + var(--side) + 30px);
+    background: var(--yellow);
+    clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
+  }
+  .live #mesh .pass {
+    left: auto;
+    right: 0;
+    padding: 16px var(--side) 20px 30px;
+    clip-path: inset(0 0 0 calc((1 - var(--show, 0)) * 100%));
+  }
+}
 
 .live #wafer .words {
   display: flex;
@@ -316,21 +332,17 @@
   padding: 0;
   opacity: calc(var(--show, 0) * 50);
 }
-/* The heading and its buttons speak for the whole picture. What lies on the strips comes when the strips are in place. */
-.live #mesh .words {
-  --there: min(var(--show, 0), var(--near, 0));
-}
 .live #mesh :is(.head, .play) {
   clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
 }
 .live #mesh :is(.outs li, .outs .heads) {
-  clip-path: inset(0 calc((1 - var(--there)) * 100%) 0 0);
+  clip-path: inset(0 calc((1 - var(--show, 0)) * 100%) 0 0);
 }
 .live #mesh .note {
-  clip-path: inset(0 0 0 calc((1 - var(--there)) * 100%));
+  clip-path: inset(0 0 0 calc((1 - var(--show, 0)) * 100%));
 }
 .live #mesh :is(.in, .leads) {
-  opacity: var(--there);
+  opacity: var(--show, 0);
 }
 .live #mesh .words:not(.near) :is(.in, .outs) {
   visibility: hidden;
@@ -354,7 +366,7 @@
   max-width: 9em;
 }
 .live #mesh .lead {
-  max-width: 13em;
+  max-width: 14.5em;
 }
 .live #mesh .in {
   position: absolute;
@@ -668,12 +680,6 @@
     transform-origin: 0 50%;
     touch-action: none;
   }
-  .live #mesh .in {
-    opacity: min(var(--there), var(--held, 1));
-  }
-  .live #mesh .loose .in input {
-    pointer-events: none;
-  }
   .live #mesh .in .name {
     position: absolute;
     left: 0;
@@ -858,9 +864,6 @@
   }
 }
 @media (max-width: 759px) and (max-height: 700px) {
-  .live #mesh .lead {
-    display: none;
-  }
   .live #waveguide .words {
     padding-top: 0.6svh;
   }
@@ -1045,6 +1048,12 @@
 }
 @media (min-width: 760px) and (max-width: 1100px) and (orientation: landscape) {
   .live #mesh .note {
+    display: none;
+  }
+}
+/* one line is all there is room for between the glass and the buttons */
+@media (max-width: 340px) {
+  .live #mesh .lead .rule {
     display: none;
   }
 }

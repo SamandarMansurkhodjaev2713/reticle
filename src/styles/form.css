@@ -71,11 +71,7 @@
   border-radius: 0;
   background: #fff3;
   color: inherit;
-  font:
-    600 19px/1.4 Mona,
-    Commissioner,
-    Arial,
-    sans-serif;
+  font: 600 19px/1.4 var(--text);
   resize: vertical;
 }
 .field textarea {
@@ -215,5 +211,50 @@ summary {
   }
   .error {
     grid-column: 1;
+  }
+}
+/* Upright, once the request is filed, the form makes room and the fibres it lit come up under the answer. */
+@media (max-width: 759px), (max-width: 1000px) and (orientation: portrait) {
+  .live.sent .last {
+    min-height: calc(100svh - var(--foot, 0px));
+    padding-bottom: 0;
+    background: none;
+  }
+  .live.sent .last .request {
+    width: auto;
+    margin-inline: -18px;
+    padding-inline: 18px;
+    background: var(--yellow);
+    box-shadow: 0 0 12px 12px var(--yellow);
+  }
+  .live.sent .foot {
+    background: none;
+  }
+}
+/* A tablet held upright has room for the label beside its field. */
+@media (min-width: 600px) and (max-width: 1000px) and (orientation: portrait) {
+  .last {
+    padding-inline: 32px;
+  }
+  .last .request {
+    width: auto;
+  }
+  .field {
+    grid-template-columns: 13em 1fr;
+    padding-bottom: 0;
+  }
+  .field label {
+    padding: 22px 14px 18px 0;
+  }
+  .field :is(input, textarea) {
+    min-height: 74px;
+    padding: 20px 14px;
+    font-size: 20px;
+  }
+  .field textarea {
+    min-height: 132px;
+  }
+  .error {
+    grid-column: 2;
   }
 }

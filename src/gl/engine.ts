@@ -133,6 +133,7 @@ export class Engine {
         uExpose: { value: 1 },
         uFlash: { value: 0 },
         uShare: { value: 1 },
+        uTurnOf: { value: new Vector2(0, 1) },
         uRush: { value: 0 },
         uNoise: { value: 0 },
         uScan: { value: 0 },
@@ -152,6 +153,7 @@ export class Engine {
         uSize: { value: this.size },
         uMap: { value: new Vector4() },
         uShare: { value: 0 },
+        uTurnOf: { value: new Vector2(0, 1) },
       },
     });
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.composite);
@@ -335,6 +337,7 @@ export class Engine {
           // canvas pixels to target pixels
           const k = ratio / this.ratio;
           map?.value.set(k, k, -x, -y);
+          onPage.uniforms['uTurnOf']?.value.set(i / passes, 1 / passes);
           this.paint(onPage, null, x / k, y / k, Math.min(page.x, w / k), Math.min(page.y, h / k));
         }
       }
@@ -410,6 +413,7 @@ export class Engine {
       // stretched pictures are put back by their shift and add detail; one-to-one they simply average
       const back = k < 0.98 ? 1 : 0;
       u['uMap']?.value.set(k, k, jx * (1 - back) - area.x, jy * (1 - back) - area.y);
+      u['uTurnOf']?.value.set(i / passes, 1 / passes);
       this.paint(composite, null, 0, 0, page.x, page.y);
     }
   }

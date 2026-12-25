@@ -13,17 +13,21 @@ interface Interferometer {
   readonly angle: number;
 }
 
+/**
+ * The angles are solved so that every number a visitor sees in the table is a whole number of hundredths:
+ * whoever takes a calculator to the page gets the same answer.
+ */
 export const COLUMNS: readonly (readonly Interferometer[])[] = [
   [
-    { rail: 0, angle: 0.62 },
+    { rail: 0, angle: 0.321750554397 },
     { rail: 2, angle: 1.05 },
   ],
-  [{ rail: 1, angle: 0.48 }],
+  [{ rail: 1, angle: 0.544863915452 }],
   [
-    { rail: 0, angle: -0.81 },
-    { rail: 2, angle: 0.37 },
+    { rail: 0, angle: -0.509909602246 },
+    { rail: 2, angle: 0.509909602246 },
   ],
-  [{ rail: 1, angle: 1.21 }],
+  [{ rail: 1, angle: 1.025932411343 }],
 ];
 
 /** Where things happen along one cell, as a share of its length. Geometry and shaders use the same numbers. */

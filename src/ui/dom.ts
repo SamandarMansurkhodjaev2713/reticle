@@ -12,8 +12,10 @@ export const russian = (): boolean => document.documentElement.lang === 'ru';
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 export const decimal = (value: number): string => {
-  const text = `${value < -0.004 ? '−' : ''}${Math.abs(value).toFixed(2)}`;
-  return russian() ? text.replace('.', ',') : text;
+  // halves go up, as in arithmetic by hand, and not wherever the sixteenth digit points
+  const text = (Math.round((Math.abs(value) + 1e-9) * 100) / 100).toFixed(2);
+  const signed = value < 0 && text !== '0.00' ? `−${text}` : text;
+  return russian() ? signed.replace('.', ',') : signed;
 };
 
 const LANGUAGE = 'reticle:language';

@@ -85,11 +85,13 @@ void main(){
     t=t0; vec3 p=o+d*t; path=t;
     bool face=front&&t0<=1e-5;
     vec3 n=face?vec3(1,0,0):(lo.z>lo.y&&lo.z>lo.x?vec3(0,0,1):vec3(0,-sign(d.y),0));
-    if(!face&&n.z<0.5){ float e=0.004; n.x-=(wall(vec2(p.x+e,p.z)*1e3)-wall(vec2(p.x-e,p.z)*1e3))*0.001/(2.0*e)*sign(n.y); n=normalize(n); }
+    if(!face&&n.z<0.5){ float e=0.004; n.x-=(wall(vec2(p.x+e,p.z*0.1)*1e3)-wall(vec2(p.x-e,p.z*0.1)*1e3))*0.0004/(2.0*e)*sign(n.y); n=normalize(n); }
     float q=mode(p.yz)*wave(p.x)*uPower;
     c=cold(room(reflect(d,n),face?0.5:0.3))*(face?vec3(0.20,0.20,0.21):vec3(0.34,0.35,0.37));
-    // the etch leaves fine vertical curtains on the side walls, as straight as the resist above them
-    if(!face&&n.z<0.5) c*=(0.42+1.05*noise(vec2(p.x*85.0,p.z*2.0)))*(0.72+0.56*noise(vec2(p.x*235.0,p.z*3.0)));
+    // the etch leaves fine grooves down the side walls, as straight as the resist above them
+    bool flank=!face&&n.z<0.5;
+    float groove=flank?0.35*noise(vec2(p.x*150.0,p.z*0.5))+0.65*noise(vec2(p.x*430.0,p.z*0.8+4.0)):0.5;
+    if(flank) c=c*(0.80+0.40*groove)+vec3(0.012,0.014,0.018);
     if(face){
       // A cleaved crystal is never flat: the crack climbs from plane to plane and leaves river lines,
       // terraces a few atoms high with one bright edge each. The closer you look, the finer the next set.
@@ -118,9 +120,9 @@ void main(){
     // this close the lamp is an electron beam: steel grey, every terrace with a lit edge
     c*=1.0+uDeep*1.15;
     // Light inside a strip cannot be seen from outside. What the camera gets is what the roughness throws out,
-    // so it comes in specks and streaks, never as an even glow.
-    float across=n.z>0.5?p.y:p.z, coarse=noise(vec2(p.x*31.0,across*17.0)), fine=noise(vec2(p.x*120.0,across*46.0));
-    float thrown=face?0.62+0.36*noise(p.yz*64.0)+0.20*noise(p.yz*190.0):0.16+1.15*coarse*coarse+1.9*pow(fine,5.0);
+    // so a wall glows along its grooves, and the polished top hardly at all.
+    float speck=noise(vec2(p.x*120.0,p.y*90.0));
+    float thrown=face?0.62+0.36*noise(p.yz*64.0)+0.20*noise(p.yz*190.0):flank?0.10+0.11*groove:0.46+0.10*noise(p.xy*9.0)+0.7*pow(speck,7.0);
     c+=infrared(q)*thrown*(face?1.0-0.996*uDeep:0.95);
   }
   // The floor the strip stands on: grown glass below, deposited glass above, and a seam between them.

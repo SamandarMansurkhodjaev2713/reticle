@@ -7,6 +7,8 @@ import { DECADE, MENU_DECADE, scale, sup } from './ring';
 
 export type Page = 'home' | 'document' | 'kit' | 'lost';
 /** Where the site is published. */
+/** Messengers fetch the picture of a link from outside, so its address has to be whole. */
+const HOST = 'https://samandarmansurkhodjaev2713.github.io';
 const SITE = '/reticle/';
 const FILES: Record<Page, string> = {
   home: './',
@@ -115,7 +117,7 @@ function home(c: Context): string {
 <main id="main">
 ${station(0, `<h1>${t.wafer.title}</h1><p class="lead">${t.wafer.lead}</p><p class="small lamp"><span class="mouse">${t.wafer.lamp}</span><span class="touch">${t.wafer.lampTouch}</span></p><p class="small filed" data-mine="${t.wafer.mine}"></p><button type="button" class="link tilt" data-tilt hidden>${t.wafer.tilt}</button>`, still(c, 'wafer', t.wafer.alt, true))}
 ${station(1, `<h2>${t.chip.title}</h2><p class="lead">${t.chip.lead}</p><p class="row"><button type="button" class="mark" data-beam>${corners}<span>${t.chip.beam}</span></button></p><p class="small reply">${t.chip.reply}</p>`, pass(either(t.chip.pass, t.chip.passMine)) + still(c, 'chip', t.chip.alt))}
-${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead"><span class="long">${t.mesh.lead}</span><span class="brief">${t.mesh.leadShort}</span></p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg>`, pass(t.mesh.pass) + still(c, 'mesh', t.mesh.alt))}
+${station(2, `<div class="head"><h2>${t.mesh.title}</h2><p class="lead"><span class="long">${t.mesh.lead}</span><span class="brief">${t.mesh.leadShort}<span class="rule">${t.mesh.leadRule}</span></span></p></div>${controls(t)}${outputs(t)}<div class="play"><button type="button" class="mark" data-cancel>${corners}<span>${t.mesh.cancel}</span></button><button type="button" class="mark" data-ones>${corners}<span>${t.mesh.ones}</span></button><button type="button" class="link" data-sound aria-pressed="false">${t.mesh.listen}</button></div><p class="small note"><span class="long">${t.mesh.note}</span><span class="brief">${t.mesh.noteShort}</span></p><svg class="leads" aria-hidden="true"><path/></svg>`, pass(t.mesh.pass) + still(c, 'mesh', t.mesh.alt))}
 ${station(3, `<h2>${t.waveguide.title}</h2><p class="lead">${t.waveguide.lead}</p><p class="small note" id="note-1" tabindex="-1"><sup>1</sup> <span class="long">${t.waveguide.note}</span><span class="brief">${t.waveguide.noteShort}</span></p><p class="huge">${t.waveguide.number}<span>${t.waveguide.unit}<a href="#note-1" aria-label="${t.waveguide.noteLabel}">1</a></span></p><p class="per">${t.waveguide.per}</p>`, pass(t.waveguide.pass) + still(c, 'waveguide', t.waveguide.alt))}
 ${station(4, `<h2>${t.crystal.title}</h2><p class="lead">${t.crystal.lead}</p><p class="small note">${t.crystal.note}</p>`, pass(t.crystal.pass) + still(c, 'crystal', t.crystal.alt))}
 ${station(5, `<h2>${t.kit.title}</h2><p class="lead">${t.kit.lead}</p><p class="row">${mark('#request', either(t.nav.request, t.nav.requested))}<a class="link" href="${FILES.document}">${t.kit.method}</a></p>`, pass(t.kit.pass) + still(c, 'kit', t.kit.alt))}
@@ -194,6 +196,9 @@ export function render(html: string, t: Content, page: Page): string {
 ${boot(c)}
 <title>${t.titles[page]}</title><meta name="description" content="${t.description}"><meta name="theme-color" content="#ffd400">
 <meta property="og:title" content="${t.titles[page]}"><meta property="og:description" content="${t.description}"><meta property="og:type" content="website">
+<meta property="og:site_name" content="Reticle"><meta property="og:locale" content="${t.lang === 'ru' ? 'ru_RU' : 'en_US'}"><meta property="og:url" content="${HOST}${SITE}${t.lang === 'ru' ? 'ru/' : ''}${page === 'lost' ? '' : file}">
+<meta property="og:image" content="${HOST}${SITE}cover-${t.lang}.jpg"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${t.wafer.alt}">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="${ICON}">
 <link vite-ignore rel="alternate" hreflang="en" href="${t.lang === 'ru' ? '../' : './'}${file}"><link vite-ignore rel="alternate" hreflang="ru" href="${t.lang === 'ru' ? './' : 'ru/'}${file}">
 <link rel="preload" href="${root}fonts/${t.lang === 'ru' ? 'dela-c' : 'mona'}.woff2" as="font" type="font/woff2" crossorigin>
